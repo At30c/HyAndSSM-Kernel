@@ -82,6 +82,121 @@ No Android kernel newer than 4.19 exists for the Exynos 990 itself.
   DPU driver: port dpu30 to DRM, or start from a Samsung DRM DPU driver of a later Exynos (not yet
   checked which Exynos generation moved to DRM and how close its DPU is to the 990's).
 
+### Samsung DPU as a DRM driver on 6.18 (16/12/2026)
+
+- Google's `kernel/google-modules/display` has an `android17-6.18-gs101` branch (699a59e, 30/10/2025):
+  Samsung's DPU (DECON, DPP, DSIM, DQE, writeback, BTS, hibernation, partial update, recovery) as a
+  DRM/KMS driver (`samsung/exynos_drm_*.c`) plus a Samsung panel framework (`samsung/panel`,
+  S6E3HC2/HC3/HC4, S6E3FC3/FC5 panels). The register layer (CAL) exists for three SoCs: `cal_9820`
+  (Exynos 9820), `cal_9845` (gs101) and `cal_9855` (gs201).
+- The 990 (9830) DPU registers against those CAL headers (name and value of each `#define`):
+
+  | Block | 990 defines | Same as 9820 | Same as gs101 (9845) |
+  |---|---|---|---|
+  | DECON | 281 | 258 (92%) | 56 |
+  | DSIM | 331 | 266 (80%) | 180 |
+  | DPP | 565 | 368 (65%) | 134 |
+
+  So the 990 DPU is a small step from the 9820 one. Path: the Google DRM driver with a new
+  `cal_9830` written from our `dpu30/cal_9830` (already in our tree, in the same CAL style).
+- Caveats: the current `Kbuild` builds only `cal_9845`/`cal_9855` (the `cal_9820` files are left
+  over, not wired); `Kconfig` still depends on `ION`; the driver uses Google's platform headers
+  (`soc/google/{bts,cal-if,exynos_pm_qos,exynos-devfreq,exynos-itmon,debug-snapshot}.h`), which come
+  from the gs101 platform drivers below.
+- Userspace: the vendor's HWC (`libexynosdisplay.so`, Samsung/Google `libhwc2.1`) already contains
+  the DRM backend (`ExynosDeviceDrmInterface`, `ExynosDisplayDrmInterface`, `libdrmresource.so`,
+  `/dev/dri/card0`) next to the fbdev one it uses today. If, as in `libhwc2.1`, it picks the backend
+  by the presence of the DRM device, the DRM path needs no new HWC (to be confirmed). The S20+ panel
+  (S6E3HAB) has to be written for the Samsung panel framework from our `dpu30/panels` driver.
+- This replaces the earlier open question "which later Exynos moved its DPU to DRM": the Tensor
+  generation did, and its code is on 6.18.
+
+## The Pixel 6 (gs101) port to android17-6.18 (16/12/2026)
+
+Google published `android17-6.18-gs101` branches in 21 `kernel/google-modules/*` repositories
+(display, gpu, raviole-device, wlan/bcmdhd/bcm4389, touch/sec_touch, amplifiers, bms, nfc,
+bluetooth/broadcom, power/*, aoc, lwis, trusty, ...). `raviole-device` holds the SoC platform drivers,
+most of them Samsung's Exynos drivers adapted to 6.18: `cal-if` (cmucal/pmucal, 58.9k lines, same
+structure as ours), `acpm`, `exynos-pd`, `exynos-pmu-if`, `exynos-cpupm`, `exynos-cpuhp`,
+`exynos-dm`, `exynos_pm_qos`, `ect_parser`, `bts`, devfreq, the Samsung IOMMU, dma-buf heaps, UFS,
+PCIe (`pcie-exynos-rc`), TMU over ACPM, `cpif`, MFC, SMFC (JPEG), G2D, `bbdpl` (Broadcom GNSS),
+serial, SPI, I2C, USB. Full per-block mapping in `docs/driver-inventory.md`. This is the main base
+found so far for the port: most of the "port Samsung's driver to the new kernel" work was already done
+by Google for a sibling SoC.
+
+Points checked against the 990:
+- **GPU:** the 6.18 kbase is r51p0/r52p0 and still has the tTRx (Mali-G77) hardware tables. Our
+  vendor blob `libGLES_mali.so` is r38p1 (JM user-kernel API 11.35); the 6.18 kbase offers JM 11.49
+  and its handshake answers with the lower minor, so the old blob should be accepted (Arm keeps the
+  JM API backward compatible within a major; not tested).
+- **MFC:** gs101 is MFC v14.2 (`ip_ver 0x14020000/0x14020100`), the 990 v14.0.1, both with the
+  `samsung,exynos-mfc` compatible.
+- **Modem:** gs101's `cpif` on 6.18 is CPIF-20220408R1, the same version as derekross's 7.3 copy; 29
+  of our C files exist there by name; only ours: `cpif_clat_info.c`, `cpif_tethering_info.c`,
+  `mbim_io_device.c`. The 990 ioctl table still has to be kept.
+- **Wi-Fi:** Google's DHD (101.x) on 6.18 is the same Broadcom driver family; its headers list the
+  BCM4375 chip ID.
+- **Touch:** `touch/sec_touch` is Samsung's `sec_ts`, the driver family of our Y761 touch.
+- **Amplifiers:** `cs40l25` (our vibrator) and `cs35l41` (our speaker amplifier) are on 6.18.
+- Not covered by gs101 (other hardware there): ABOX audio (gs101 uses the AoC), the Pablo camera ISP
+  (gs101 uses LWIS), the sensor hub, the S2MPS19/22 PMICs, the MAX77705 charger (upstream has it),
+  NFC (Samsung sec-nfc), the QBT2000 fingerprint, the NPU/DSP.
+
+## Samsung's own Exynos drivers on Linux 6.12 (Galaxy A57, 16/12/2026)
+
+The Android-Dumps project on GitLab (https://gitlab.com/Android-Dumps/samsung, pointed out by the
+owner) has extracted stock firmware of many Galaxy devices, including the Exynos 990 ones (`y2s`
+G986BXXSDEVB1 Android 12, `x1s`, `z3s`, `c1s`, `c2s`, `r8s`) and newer Exynos devices. The `a57x` dump
+(Galaxy A57, SM-A576B, Exynos 1580 `s5e8865`, Android 16, A576BXXS4AZG5) has kernel **6.12.38** with
+its `ikconfig`, `kallsyms`, `vendor_dlkm` (90 modules loaded) and `vendor_boot`. The vendor ramdisk of
+`vendor_boot.img` (header v4, three concatenated cpio archives after LZ4; the third one) holds 222
+more modules. Together they show that Samsung kept its own driver families on a 6.12 GKI kernel, as
+loadable modules:
+
+| Area | Modules on 6.12 (a57x) | 990 counterpart on 4.19 |
+|---|---|---|
+| Display | `exynos_drmdpu.ko` (Samsung DPU as DRM), `mcd-panel.ko` + `mcd-panel-samsung-drv-mod.ko` + per-panel modules, `usdm-panel-*`, `phy-exynos-mipi-dsim.ko` | `dpu30` fbdev + `panels` (MCD) |
+| Audio | `snd-soc-samsung-abox.ko`, `-abox-gic`, `-slif`, `snd-soc-samsung-vts.ko`, `-vts-mailbox`, `exynos-usb-audio-offloading.ko` | `sound/soc/samsung/abox`, `vts` |
+| Camera | `pablo-core`, `pablo-libs`, `pablo-icpu`, `pablo-hws`, `pablo-gdc`, `pablo-votf`, `pablo-smc`, `pablo-init`, `pablo-cis-*`, `pablo-actuator-ak737x` (same actuator as the S20+), `pablo-flash-*`, `is-vendor-interface` | Pablo v8.1.0 (`camera`, `camera-pp`) |
+| Codec, JPEG, scaler | `exynos_mfc.ko`, `smfc.ko`, `scaler.ko` | `mfc`, `smfc`, `scaler` |
+| TEE | `tzdev.ko`, `tuihw.ko` | `drivers/misc/tzdev` |
+| Modem, GNSS | `cpif.ko`, `cpif_page.ko`, `cpif_cma_mem.ko`, `shm_ipc.ko`, `mcu_ipc.ko`, `gnssif.ko`, `gnss_mbox.ko` | `cpif` (the A57 modem is integrated) |
+| Platform | `cmupmucal.ko`, `exynos-pmu-if`, `exynos-pd`, `exynos-pm`, `ect_parser`, `exynos_devfreq`, `exynos-pm-qos`, `exynosbts`, `exynos-cpufreq`, `exynos-cpupm`, `exynos-cpuhp`, `ems.ko`, `exynos_thermal_v2`, `samsung_iommu_v9`, `samsung_dma_heap`, `ufs-exynos-core`, `exynos-usi_v2`, `exynos-itmon`, `dss` (debug-snapshot), `exynos-esca` (the ACPM successor) | `drivers/soc/samsung`, `cal-if`, `kernel/sched/ems`, ... |
+| PMIC | `s2p_mfd`, `main_pmic_mfd`, `sub_pmic_mfd`, `s2p_regulator`, `s2mpb03_regulator`, `s2dos05_regulator`, `s2p_rtc`, `s2p_key`, `s2p_adc` | S2MPS19/22, S2MPB02/03, S2DOS05 |
+| Battery, USB-C | `sec-battery.ko`, `sec-direct-charger.ko`, `sec-pd.ko`, `sb-core.ko`, `muic_platform`, `pdic_notifier_module`, `usb_notify_layer`, `usb_typec_manager`, `vbus_notifier` | `battery_v2`, `muic`, `ccic`, `usb_notify` |
+| Sensors, input | `shub.ko`, `sensors_core.ko`, `contexthub.ko`, `input_booster_lkm.ko`, `sec_input_notifier`, `hall_ic` | `sensorhub/brcm` (SSP), `input_booster` |
+| Samsung layer | `sec_class`, `sec_debug*` (20 modules), `sec_reboot`, `sec_bootstat`, `abc`, `nfc_slsi_sec`, `fingerprint_module` | the same names on 4.19 |
+| GPU | `sgpu.ko` (AMD Xclipse, not useful for the Mali-G77) | Mali kbase |
+
+What this means: the blocks gs101 does not cover (Pablo, ABOX/VTS, the Samsung panel framework, the
+Samsung battery and USB-C layer, the PMICs, tzdev, the sensor hub layer, the `sec_*` interfaces One UI
+reads) all exist as Samsung code on 6.12. Their source is in the A57's kernel package
+(SM-A576B, `Kernel.tar.gz` of the A576BXXS4AZG5 or later release) on opensource.samsung.com, which
+needs a manual download by the owner. 6.12 to 6.18 is a small API step. The dumps contain binaries
+only (`.ko` files, `kallsyms`), used here just to list module names and device tree aliases; nothing
+from them goes into this repository.
+
+### The stock S20+ device tree
+
+The y2s dump carries the stock boot and DTBO images already decompiled (`bootdts/`, `dtbodts/`;
+G986BXXSDEVB1, Android 12): the SoC tree is 17.5k lines, the board overlay `Y2S_EUR_OPEN_21` 12k
+lines. Their 253 distinct `compatible` strings (the full list, with matches, in
+`docs/data/stock-compatibles-y2s.txt`) were matched by exact string with the C sources of the 7.3
+tree (28 match), the gs101 6.18 modules (41) and the aliases of the 222 a57x `vendor_boot` modules
+(46); 87 match at least one. That is a lower bound: many names changed between generations (the
+990's `samsung,exynos9-decon` is `samsung,exynos-decon` in gs101), the a57x `vendor_dlkm` modules
+(Pablo...) were not scanned for aliases, and part of the list are reserved-memory and debug nodes,
+not drivers.
+
+## Upstream Exynos 990 in 7.3 (16/12/2026)
+
+`exynos990.dtsi` in the 7.3 tree describes only the core: CPUs (A55, A76, Mongoose M5), GIC, arch
+timer, MCT, pinctrl, five CMUs (top, peric0, peric1, peris, hsi0), chipid, PMU, watchdogs, the USB DRD
+PHY and DWC3, and a simple-framebuffer. No UFS, PCIe, PMIC, ACPM, other CMUs or multimedia. Device
+trees exist for `x1s` and `x1slte` (Galaxy S20), `c1s` (Note20) and `r8s` (S20 FE), not for the S20+
+(y2s/y2slte). Upstream also has drivers for some S20+ chips: MAX77705 (MFD, charger, extcon, hwmon),
+S2DOS05 regulator, CS35L41, S6SY761 touch (basic), and the 7.3 tree carries a CS40L25 vibrator.
+
 ## Audio (seen in passing)
 
 - 9820 on 7.2: `sound/soc/samsung/exynos9820-abox.c` (~2.8k lines, GPL-2.0), "firmware-less
@@ -162,7 +277,13 @@ Not studied further yet.
 
 ## Next blocks to study
 
-Which later Exynos moved its DPU to DRM (for the display path), camera ISP, ABOX audio in full.
+Updated 16/12/2026 (the DPU question is answered above):
+- Get the SM-A576B (Galaxy A57) kernel package from opensource.samsung.com (owner, manual) and read
+  its Pablo, ABOX/VTS, `exynos_drmdpu`, `mcd-panel`, `tzdev`, `sec-battery`, `shub` sources on 6.12
+  against ours.
+- Done 16/12/2026: the HWC backend choice (by `/dev/dri/card0`, `docs/vendor-interfaces.md`), the
+  file-by-file comparison with the gs101 6.18 copies (`docs/driver-inventory.md`), the stock device
+  tree compatibles (above), the stock vendor scan (`docs/vendor-interfaces.md`).
 
 ## Credits
 
@@ -193,6 +314,14 @@ patches and protocols are always credited).
 | Exynos 990 mainline status data | omnipha; Bentlybro | the two repositories below | not checked |
 | Upstream Exynos 990 / Galaxy S20 support | Igor Belwon, Umer Uddin (mentallysanemainliners); review by Krzysztof Kozlowski | linux-samsung-soc mailing list | GPL-2.0 |
 | TEEGRIS 5.0.0 on Exynos 2200 (fact only) | Samsung, ANSSI certification | ANSSI-CC-2023-71 security target | public document |
+| Samsung DPU DRM driver and panel framework (`google-modules/display`, `android17-6.18-gs101`) | Samsung Electronics and Google | https://android.googlesource.com/kernel/google-modules/display | GPL-2.0-only / GPL-2.0 (SPDX) |
+| gs101 SoC platform drivers on 6.18 (`raviole-device`: cal-if, acpm, pd, pm, bts, iommu, ufs, pcie, tmu, cpif, mfc, smfc, g2d, bbdpl...) | Samsung Electronics and Google | https://android.googlesource.com/kernel/google-modules/raviole-device | GPL-2.0-only / GPL-2.0 / GPL-2.0+ (SPDX) |
+| Mali kbase r51p0/r52p0 and `mali_pixel` on 6.18 (`google-modules/gpu`) | Arm Ltd. and Google | https://android.googlesource.com/kernel/google-modules/gpu | GPL-2.0 (with Linux-syscall-note for the UAPI) |
+| Samsung `sec_ts` touch on 6.18 (`google-modules/touch/sec_touch`) | Samsung Electronics and Google | https://android.googlesource.com/kernel/google-modules/touch/sec_touch | no SPDX in the files: check the headers before reuse |
+| Broadcom DHD on 6.18 (`google-modules/wlan/bcmdhd/bcm4389`) | Broadcom and Google | https://android.googlesource.com/kernel/google-modules/wlan/bcmdhd/bcm4389 | no SPDX: check the Broadcom license header before reuse |
+| Cirrus CS35L41/CS40L25 and other amplifiers on 6.18 (`google-modules/amplifiers`) | Cirrus Logic and Google | https://android.googlesource.com/kernel/google-modules/amplifiers | GPL-2.0 / GPL-2.0-only (SPDX) |
+| Stock firmware dumps (y2s device trees, a57x module lists, ikconfig, kallsyms; facts only, no file reused) | Android-Dumps project (dumpyara-based) | https://gitlab.com/Android-Dumps/samsung | firmware content of Samsung; used for reading only |
+| Libhwc2.1 `ExynosDevice.cpp` (backend selection, read only) | Samsung and Google (AOSP) | https://android.googlesource.com/platform/hardware/google/graphics/common | Apache-2.0 |
 
 ## Sources
 
@@ -203,3 +332,10 @@ patches and protocols are always credited).
 - https://github.com/Bentlybro/z3s-mainline-linux
 - https://github.com/m8l8th814n-eng/tinycbd
 - https://messervices.cyber.gouv.fr/visas/ANSSI-CC-2023-71-cible.pdf (TEEGRIS 5.0.0 on Exynos 2200)
+- https://android.googlesource.com/kernel/google-modules/display (branch android17-6.18-gs101, 699a59e)
+- https://android.googlesource.com/kernel/google-modules/raviole-device (android17-6.18-gs101, 17dda29)
+- https://android.googlesource.com/kernel/google-modules/gpu (android17-6.18-gs101, b48e56c)
+- https://android.googlesource.com/kernel/google-modules/wlan/bcmdhd/bcm4389 (3c27c64), and the
+  sibling repositories touch/sec_touch (60c7285), amplifiers (2736a94), bms (958fc61), nfc, bluetooth/broadcom,
+  power/reset, power/mitigation, video/gchips, aoc, lwis, trusty (all android17-6.18-gs101,
+  cloned 16/12/2026 into `out/analysis/kernel-study-20261214/gs101-6.18/`)
