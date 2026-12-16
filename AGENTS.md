@@ -60,3 +60,25 @@ Shared Exynos 990 kernel for HyOS990 and ShitStockModOrSomething (see README.md)
   derived text lists are in `docs/data/`.
 - Pending: the SM-A576B kernel package (owner) for Pablo, ABOX, DPU DRM, panels, tzdev and the
   Samsung layer on 6.12.
+
+## 16/12/2026 — android17-6.18 base fetched
+
+- Reason: the owner asked to download the kernel we will adapt.
+- Google's Android Common Kernel `android17-6.18` shallow-cloned (depth 1) into HyOS990's
+  `out/kernel/ack-android17-6.18` on the owner's machine: commit 036727aa12b8 (16/12/2026, "ANDROID:
+  ABI: Add wrapfd symbols into pixel list..."), `make kernelversion` 6.18.39, 2.0 GB. Not built.
+- The owner is downloading the SM-A576B (Galaxy A57) kernel package for the Samsung 6.12 drivers.
+
+## 16/12/2026 — The kernel is a private fork of android17-6.18
+
+- Decision (owner): a fork with the full ACK history in this private repository, not a patch series
+  and not a public GitHub fork (the `aosp-mirror/kernel_common` mirror is archived since 11/2025 and a
+  fork of it would have to be public). The full history keeps Google's 6.18 updates a `git merge`.
+- Branches: `main` (documentation), `android17-6.18` (Google's branch as is, updated only by fetching
+  from https://android.googlesource.com/kernel/common), `exynos990-6.18` (our work, branched from it).
+  Both kernel branches start at 036727aa12b8 (6.18.39, 16/12/2026).
+- How: the local clone was unshallowed (1,420,505 commits, 3.9 GB pack) and pushed in 12 steps along
+  the first-parent history to a temporary branch (each push under GitHub's 2 GB limit), then the two
+  branches were created and the temporary one deleted (18:30-19:00, log in HyOS990's
+  `out/logs/kernel-import-20261216T183055.log`). Local clone: HyOS990's `out/kernel/ack-android17-6.18`
+  with remotes `origin` (Google) and `hyos` (this repository).
