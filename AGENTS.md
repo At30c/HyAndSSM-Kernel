@@ -82,3 +82,12 @@ Shared Exynos 990 kernel for HyOS990 and ShitStockModOrSomething (see README.md)
   branches were created and the temporary one deleted (18:30-19:00, log in HyOS990's
   `out/logs/kernel-import-20261216T183055.log`). Local clone: HyOS990's `out/kernel/ack-android17-6.18`
   with remotes `origin` (Google) and `hyos` (this repository).
+
+## 16/12/2026 — SM-A576B (Galaxy A57) kernel source read
+
+- The owner downloaded `SM-A576B.zip` (base package + six incrementals up to A576BXXS6AZI3); the base
+  Kernel.tar.gz is extracted in HyOS990's `out/kernel/samsung-a57x-src` (2.9 GB, not built).
+- Compared with our 990 drivers (study, "The SM-A576B kernel source"): its Pablo still builds v8.1.0
+  (the 990's) and has every S20+ sensor driver; ABOX 69%, tzdev 64%, MCD panel framework 70%, scaler 68%
+  of our lines unchanged; its DPU CAL is further from the 990 than Google's `cal_9820`. Inventory
+  updated with the per-block choice of base.

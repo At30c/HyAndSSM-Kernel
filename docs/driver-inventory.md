@@ -163,6 +163,14 @@ counted). "Vendor" lists what the LineageOS vendor opens (`docs/vendor-interface
   Samsung nodes: MFC, sysmmu, BTS, PM domains, ACPM, TMU, UFS, PCIe, cpif). A `y2s`/`y2slte` board
   file has to be written (none exists upstream).
 
+## Update 16/12/2026: the SM-A576B source
+
+The owner downloaded the Galaxy A57 kernel package; it is read in the study ("The SM-A576B kernel
+source"). In short, for the blocks below: camera from its multi-generation Pablo (still has v8.1.0
+and every S20+ sensor), ABOX (69% of our lines unchanged) and tzdev (64%) from it, the panel
+framework (70%) from it, display registers from Google's `cal_9820`, cpif and MFC from gs101 (closer
+than the A57 copies), battery/NFC/MUIC/sensor hub rewritten on both sides (port our 4.19 drivers).
+
 ## Blocks with no Google 6.18 copy: Samsung's own 6.12 drivers
 
 The Pablo camera ISP, the full ABOX and VTS audio, the sensor hub layer, the Samsung PMICs, Samsung

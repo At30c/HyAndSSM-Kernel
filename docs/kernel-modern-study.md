@@ -176,6 +176,51 @@ needs a manual download by the owner. 6.12 to 6.18 is a small API step. The dump
 only (`.ko` files, `kallsyms`), used here just to list module names and device tree aliases; nothing
 from them goes into this repository.
 
+### The SM-A576B kernel source (16/12/2026)
+
+The owner downloaded Samsung's package (`SM-A576B_16_Opensource.zip`, Kernel.tar.gz of 355 MB, plus
+six incremental packages up to A576BXXS6AZI3), extracted in HyOS990's `out/kernel/samsung-a57x-src`
+(2.9 GB). Layout: `kernel-6.12/` (Samsung's copy of the 6.12 common kernel), `exynos/soc-series/common/`
+(Samsung's Exynos drivers shared by several SoCs: `drivers/{dpu,mfc,scaler,smfc,soc/samsung/exynos/cpif,...}`,
+`sound/soc/samsung/exynos/{abox,vts}`, `kernel/sched/ems`), `exynos/device/erd/erd8865/` (device:
+battery, sensor hub, MUIC, NFC, fingerprint, touch, panels, tzdev, Knox), `exynos/external-modules/`
+(`camera` = Pablo, `sec_input`, `sec_ts`, `sgpu`). Built with Bazel (Kleaf) as GKI modules.
+
+How much of our 990 code is still present in it (same method as for gs101; per file in HyOS990's
+`out/analysis/kernel-study-20261214/inventory/a57x-diff.txt`):
+
+| Block | 990 lines | Unchanged in the A57 6.12 copy | Note |
+|---|---|---|---|
+| Samsung panel framework (MCD: `copr`, `dimming`, `dpui`, `mdnie`, `mafpc`, `aod`, `panel_bl`...) | 29,094 (top level) | 70% | A57: `drivers/gpu/drm/samsung/panel`, already on DRM |
+| ABOX | 33,306 | 69% | the full ABOX driver, not a DMA-only one |
+| Scaler (MSCL) | 7,790 | 68% | |
+| tzdev | 14,399 | 64% | TEEGRIS driver on 6.12 |
+| cpif | 25,476 | 50% | gs101's 6.18 copy is closer (65%) |
+| MFC | 33,362 | 35% | gs101's is closer (50%) |
+| Pablo camera | 835,516 (with headers and sensor tables) | 26% | see below |
+| VTS | 9,928 | 25% | |
+| Battery (`battery_v2` vs `battery`) | 62,981 | 18% | rewritten |
+| NFC, MUIC, EMS | 35.7k, 4.2k, 11.1k | 11-12% | rewritten |
+| Sensor hub | 197,295 | ~0% | different architecture (no SSP) |
+
+- **Camera (Pablo):** the A57 tree is one multi-generation Pablo (Kconfig `PABLO_V8_1_0` up to
+  `PABLO_V14_20_0`) and still has the build rules of **v8.1.0, the 990's version** (`is-hw-3aa`,
+  `is-hw-api-vra`, `is-hw-mcscaler-v3`, CSI v8.1, MCSC SFR v8.1), plus the drivers of every S20+
+  sensor (`is-cis-2la/2ld/3j1/gw2/imx516/imx518`) and the AK737X actuator. 33 of the 47 hardware API,
+  CSI, interface and include files of our 4.19 driver exist there by name; most of the 14 others
+  were renamed (`is-helper-i2c` to `is-helper-ixc`, `is-vender` to `is-vendor`, `is-binary` to
+  `pablo-binary`). Missing for real: the SoC configuration directory (`include/v8_1_0`, which the
+  tree keeps only from v10 on) and the old MC-Scaler v5/v8 and PDP v1 APIs. So the 6.12 Pablo is the
+  base for the 990 camera on the new kernel, with the 990 SoC configuration brought back from 4.19.
+- **Display:** Samsung's DRM DPU here supports eight Exynos SoCs (`SOC_S5E9955/9945/8845/8855/9965/
+  8865/8535/8365`) with CAL variants `cal_rc/sl/tl/tr/ts`. Their registers are further from the 990
+  than Google's `cal_9820`: DECON 125 of 281 equal (Google 258), DPP ~128 of 565 (Google 368), DSIM
+  265 of 331 (Google 266). Plan for display: register layer from Google's `cal_9820`, the DRM driver
+  from Google (`android17-6.18-gs101`, same Samsung codebase), the panel framework and the S20+ panel
+  from Samsung's 6.12 MCD panel code.
+- **Audio, TEE:** ABOX (69%) and tzdev (64%) from this tree.
+- Everything here is GPL-2.0 Samsung kernel code (Samsung Open Source Release Center); credits below.
+
 ### The stock S20+ device tree
 
 The y2s dump carries the stock boot and DTBO images already decompiled (`bootdts/`, `dtbodts/`;
@@ -278,9 +323,9 @@ Not studied further yet.
 ## Next blocks to study
 
 Updated 16/12/2026 (the DPU question is answered above):
-- Get the SM-A576B (Galaxy A57) kernel package from opensource.samsung.com (owner, manual) and read
-  its Pablo, ABOX/VTS, `exynos_drmdpu`, `mcd-panel`, `tzdev`, `sec-battery`, `shub` sources on 6.12
-  against ours.
+- Done 16/12/2026: the SM-A576B kernel package (owner) read against ours (section above).
+- Next, when porting starts: the first boot of `exynos990-6.18` (platform from gs101 + upstream, UFS,
+  console, ramoops through the ShitBootloader kexec), then the blocks in the order of the inventory.
 - Done 16/12/2026: the HWC backend choice (by `/dev/dri/card0`, `docs/vendor-interfaces.md`), the
   file-by-file comparison with the gs101 6.18 copies (`docs/driver-inventory.md`), the stock device
   tree compatibles (above), the stock vendor scan (`docs/vendor-interfaces.md`).
@@ -320,6 +365,7 @@ patches and protocols are always credited).
 | Samsung `sec_ts` touch on 6.18 (`google-modules/touch/sec_touch`) | Samsung Electronics and Google | https://android.googlesource.com/kernel/google-modules/touch/sec_touch | no SPDX in the files: check the headers before reuse |
 | Broadcom DHD on 6.18 (`google-modules/wlan/bcmdhd/bcm4389`) | Broadcom and Google | https://android.googlesource.com/kernel/google-modules/wlan/bcmdhd/bcm4389 | no SPDX: check the Broadcom license header before reuse |
 | Cirrus CS35L41/CS40L25 and other amplifiers on 6.18 (`google-modules/amplifiers`) | Cirrus Logic and Google | https://android.googlesource.com/kernel/google-modules/amplifiers | GPL-2.0 / GPL-2.0-only (SPDX) |
+| Galaxy A57 (SM-A576B) kernel source, Linux 6.12: Pablo, ABOX/VTS, DRM DPU, MCD panels, tzdev, cpif, MFC, battery... | Samsung Electronics | Samsung Open Source Release Center, `SM-A576B_16_Opensource.zip` (downloaded by the owner, 16/12/2026) | GPL-2.0 (kernel) |
 | Stock firmware dumps (y2s device trees, a57x module lists, ikconfig, kallsyms; facts only, no file reused) | Android-Dumps project (dumpyara-based) | https://gitlab.com/Android-Dumps/samsung | firmware content of Samsung; used for reading only |
 | Libhwc2.1 `ExynosDevice.cpp` (backend selection, read only) | Samsung and Google (AOSP) | https://android.googlesource.com/platform/hardware/google/graphics/common | Apache-2.0 |
 
