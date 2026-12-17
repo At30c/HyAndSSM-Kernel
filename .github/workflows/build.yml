@@ -1,0 +1,104 @@
+# HyAndSSM-Kernel: build of the Exynos 990 kernel (android17-6.18 based) on GitHub Actions.
+# Toolchain: Google's prebuilt clang r596125 (the CLANG_VERSION of build.config.constants), pinned
+# by commit and SHA-256 and cached; compiler cache: ccache, restored and saved on every run.
+name: build
+
+on:
+  push:
+    branches: [exynos990-6.18]
+  workflow_dispatch:
+    inputs:
+      defconfig:
+        description: "defconfig to build (arch/arm64/configs)"
+        default: gki_defconfig
+      targets:
+        description: "make targets"
+        default: "Image dtbs"
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CLANG_VERSION: r596125
+  CLANG_COMMIT: 4a7d0a5e443c27d8f68fbd46abfab464e1355a69
+  CLANG_SHA256: aafeb3cc8ca10f69cb741ca2e8a8120584f37f2398717a4a55911b97b84ba52d
+  DEFCONFIG: ${{ github.event.inputs.defconfig || 'gki_defconfig' }}
+  TARGETS: ${{ github.event.inputs.targets || 'Image dtbs' }}
+  CCACHE_DIR: ${{ github.workspace }}/.ccache
+  CCACHE_MAXSIZE: 4G
+  CCACHE_COMPRESS: "1"
+  CCACHE_BASEDIR: ${{ github.workspace }}/src
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          path: src
+          fetch-depth: 1
+
+      - name: Host packages
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q bc bison flex cpio lz4 libssl-dev libelf-dev libdw-dev dwarves ccache
+
+      - name: Restore clang
+        id: clang
+        uses: actions/cache@v4
+        with:
+          path: clang
+          key: clang-${{ env.CLANG_VERSION }}-${{ env.CLANG_COMMIT }}
+
+      - name: Download clang
+        if: steps.clang.outputs.cache-hit != 'true'
+        run: |
+          url="https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/$CLANG_COMMIT/clang-$CLANG_VERSION.tar.gz"
+          curl -sfL --retry 5 "$url" -o clang.tar.gz
+          echo "$CLANG_SHA256  clang.tar.gz" | sha256sum -c -
+          mkdir clang && tar -xzf clang.tar.gz -C clang && rm clang.tar.gz
+
+      - name: Restore ccache
+        uses: actions/cache/restore@v4
+        with:
+          path: .ccache
+          key: ccache-${{ env.CLANG_VERSION }}-${{ env.DEFCONFIG }}-${{ github.run_id }}
+          restore-keys: |
+            ccache-${{ env.CLANG_VERSION }}-${{ env.DEFCONFIG }}-
+            ccache-${{ env.CLANG_VERSION }}-
+
+      - name: Build
+        working-directory: src
+        run: |
+          export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
+          clang --version | head -1
+          ccache -z
+          args=(O=../out ARCH=arm64 LLVM=1 LLVM_IAS=1 CC="ccache clang" HOSTCC="ccache clang")
+          make "${args[@]}" "$DEFCONFIG"
+          make "${args[@]}" -j"$(nproc)" $TARGETS
+          ccache -s
+
+      - name: Save ccache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .ccache
+          key: ccache-${{ env.CLANG_VERSION }}-${{ env.DEFCONFIG }}-${{ github.run_id }}
+
+      - name: Collect
+        run: |
+          mkdir -p dist/dts
+          cp out/arch/arm64/boot/Image dist/ 2>/dev/null || true
+          cp out/arch/arm64/boot/dts/exynos/exynos990*.dtb dist/dts/ 2>/dev/null || true
+          cp out/.config dist/config
+          (cd src && git log -1 --format='%H %s') > dist/commit.txt
+          ls -la dist dist/dts
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: kernel-${{ env.DEFCONFIG }}-${{ github.sha }}
+          path: dist
