@@ -83,6 +83,10 @@ jobs:
           ccache -z
           args=(O=../out ARCH=arm64 LLVM=1 LLVM_IAS=1 CC="ccache clang" HOSTCC="ccache clang")
           make "${args[@]}" "$DEFCONFIG"
+          # The runner's pahole (Ubuntu 24.04) cannot produce BTF for this clang/kernel
+          # ("Failed to generate BTF for vmlinux", first run 49949793152); BTF is not needed here.
+          scripts/config --file ../out/.config -d DEBUG_INFO_BTF
+          make "${args[@]}" olddefconfig
           make "${args[@]}" -j"$(nproc)" $TARGETS
           ccache -s
 
