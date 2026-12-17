@@ -22,7 +22,9 @@ concurrency:
 env:
   CLANG_VERSION: r596125
   CLANG_COMMIT: 4a7d0a5e443c27d8f68fbd46abfab464e1355a69
-  CLANG_SHA256: aafeb3cc8ca10f69cb741ca2e8a8120584f37f2398717a4a55911b97b84ba52d
+  # googlesource regenerates the archive on every download (its own hash changes), so the pin is
+  # the digest of the extracted tree: every file's SHA-256 and every link (as in HyOS990's catalog).
+  CLANG_TREE_DIGEST: 5e17f3d0fdf0a5c4a17d5c5388d2e7a6c07ed8a5c301d8ebf5df15d0577f6a62
   DEFCONFIG: ${{ github.event.inputs.defconfig || 'gki_defconfig' }}
   TARGETS: ${{ github.event.inputs.targets || 'Image dtbs' }}
   CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -58,8 +60,11 @@ jobs:
         run: |
           url="https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/$CLANG_COMMIT/clang-$CLANG_VERSION.tar.gz"
           curl -sfL --retry 5 "$url" -o clang.tar.gz
-          echo "$CLANG_SHA256  clang.tar.gz" | sha256sum -c -
           mkdir clang && tar -xzf clang.tar.gz -C clang && rm clang.tar.gz
+          digest=$(cd clang && { find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum
+                   find . -type l -printf '%P -> %l\n' | LC_ALL=C sort; } | sha256sum | cut -c1-64)
+          echo "clang tree digest: $digest"
+          [ "$digest" = "$CLANG_TREE_DIGEST" ] || { echo "clang tree digest mismatch"; exit 1; }
 
       - name: Restore ccache
         uses: actions/cache/restore@v4
