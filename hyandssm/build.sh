@@ -49,7 +49,10 @@ dir /proc 0555 0 0
 dir /sys 0555 0 0
 file /init $OUT/init 0755 0 0
 EOF
-"$OBJ/usr/gen_init_cpio" "$OBJ/initramfs.list" >"$OUT/initramfs.cpio"
+"$OBJ/usr/gen_init_cpio" "$OBJ/initramfs.list" >"$OBJ/initramfs-builtin.cpio"
+# The ramdisk the loader passes carries one more file, so /init can tell which one it came from.
+{ cat "$OBJ/initramfs.list"; echo "file /from_loader_ramdisk $OBJ/initramfs.list 0644 0 0"; } >"$OBJ/initramfs-loader.list"
+"$OBJ/usr/gen_init_cpio" "$OBJ/initramfs-loader.list" >"$OUT/initramfs.cpio"
 
 # The test /init is also built into the Image (CONFIG_INITRAMFS_SOURCE), so the first boot does not
 # depend on the loader passing the ramdisk (fifth 6.18 run: no /init in rootfs).

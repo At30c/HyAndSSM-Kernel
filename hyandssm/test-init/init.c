@@ -29,6 +29,54 @@ static void say(const char *a, const char *b)
 		write(kmsg, line, n);
 }
 
+/* Big-endian cells of a device tree property as one hex number, or "?" */
+static const char *dt_hex(const char *path, char *buf)
+{
+	unsigned char raw[16];
+	unsigned long long v = 0;
+	int fd = open(path, O_RDONLY), i, n;
+	static const char hex[] = "0123456789abcdef";
+
+	if (fd < 0)
+		return "?";
+	n = read(fd, raw, sizeof(raw));
+	close(fd);
+	if (n <= 0)
+		return "?";
+	for (i = 0; i < n; i++)
+		v = v << 8 | raw[i];
+	buf[0] = '0';
+	buf[1] = 'x';
+	for (i = 0; i < 16; i++)
+		buf[2 + i] = hex[(v >> (60 - 4 * i)) & 15];
+	buf[18] = 0;
+	return buf;
+}
+
+/* Kernel log lines that mention the initrd or the initramfs, read back with syslog(2) */
+static char klog_buf[1 << 18];
+
+static void say_klog_matches(void)
+{
+	long n = my_syscall3(__NR_syslog, 3, klog_buf, sizeof(klog_buf) - 1);
+	char *line = klog_buf, *p;
+
+	if (n <= 0) {
+		say("syslog read failed", "");
+		return;
+	}
+	klog_buf[n] = 0;
+	for (p = klog_buf; *p; p++) {
+		if (*p != '\n')
+			continue;
+		*p = 0;
+		if (strstr(line, "initrd") || strstr(line, "nitramfs") || strstr(line, "rootfs") ||
+		    strstr(line, "RAMDISK") || strstr(line, "Freeing"))
+			say("klog: ", line);
+		line = p + 1;
+	}
+}
+
 /* First line of a text file, or "?" */
 static const char *first_line(const char *path, char *buf, size_t size)
 {
@@ -73,6 +121,10 @@ int main(void)
 	say("", first_line("/proc/meminfo", buf, sizeof(buf)));
 	say("cpus online ", first_line("/sys/devices/system/cpu/online", buf, sizeof(buf)));
 	say("cmdline ", first_line("/proc/cmdline", buf, sizeof(buf)));
+	say("chosen initrd-start ", dt_hex("/proc/device-tree/chosen/linux,initrd-start", buf));
+	say("chosen initrd-end ", dt_hex("/proc/device-tree/chosen/linux,initrd-end", buf));
+	say("loader ramdisk marker ", access("/from_loader_ramdisk", F_OK) ? "missing" : "present");
+	say_klog_matches();
 	say("restarting in a few seconds", "");
 
 	sleep(SETTLE_SECONDS);
