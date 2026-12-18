@@ -214,3 +214,13 @@ Shared Exynos 990 kernel for HyOS990 and ShitStockModOrSomething (see README.md)
 - Next suspects: the IDMA not fetching (a shadow/SFR update it still needs, or the window to channel mapping), and
   the data path register (DATA_PATH_CONTROL_2) after the stop. The full DECON/DPP/DSIM init from the Samsung CAL
   remains the long-term path.
+
+## 18/12/2026 — Display study of the 4.19 driver (docs/display-exynos990-419.md)
+
+- At the owner's request the 6.18 display work now starts from a study of how the Samsung 4.19 DPU driver drives
+  the command-mode DSC panel: `docs/display-exynos990-419.md` (hardware path, register blocks, who owns power,
+  clocks and the SysMMU, the per-frame sequence, hibernation, the 17/12 results and the plan).
+- Main findings: DSIM owns the DPU power, `aclk` and the SysMMUs (IOVMM on the DSIM device); buffers are IOVA;
+  hibernation resets the DECON and puts DSIM in ULPS, and every exit re-runs `dsim_reg_init` and `decon_reg_init`;
+  command mode sends one frame per update (trigger unmasked, frame, trigger masked). Leading hypothesis for the
+  stuck frame: the IDMA reads stall in a clock-gated (or stale) DPU SysMMU, which 6.18 does not drive.
