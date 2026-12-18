@@ -232,3 +232,11 @@ Shared Exynos 990 kernel for HyOS990 and ShitStockModOrSomething (see README.md)
   NPU, camera/WFD video nodes, boot watchdog/CACHE logs, A/B slot, KernelSU, AF_VSOCK) with the 4.19 provider and
   the 6.18 status (upstream/port/new), the 4.19-only kexec features not to port, and the main risks (graphics
   without ION, touch features, battery policy, EMS boosts, display). README links both new docs.
+
+## 18/12/2026 — Touch study (docs/touch-exynos990.md)
+
+- The S20+ Y79A controller speaks the same protocol family as upstream `s6sy761` (same sense, event and power mode
+  commands; device id 0x22 instead of 0x52), so plain touch can start from upstream. Everything HyOS990 uses goes
+  through the Samsung `cmd` node and the sponge low power processor: `aot_enable`, `set_low_power_sensitivity`,
+  `aod_enable`, `singletap_enable`, `spay`, `fod_enable`, `set_fod_rect`, `set_temperature`, `glove_mode`, and the
+  `enabled` node. Plan: upstream base + a minimal sec_cmd-compatible class with only those commands + sponge access.
