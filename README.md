@@ -16,6 +16,8 @@ Status: study only (read-only, nothing built). Documents:
 - [docs/kernel-modern-study.md](docs/kernel-modern-study.md): feasibility study, decisions, sources and credits.
 - [docs/driver-inventory.md](docs/driver-inventory.md): every Exynos 990 block, its 4.19 size and its 6.18 base.
 - [docs/vendor-interfaces.md](docs/vendor-interfaces.md): the kernel interfaces the vendor uses.
+- [docs/hyos990-kernel-needs.md](docs/hyos990-kernel-needs.md): what the HyOS990 HALs and services need from the kernel, and the 6.18 status of each.
+- [docs/display-exynos990-419.md](docs/display-exynos990-419.md): how the Samsung 4.19 driver drives the panel; plan for the 6.18 display.
 - `docs/data/`: the raw lists behind the inventory.
 
 ## Rules

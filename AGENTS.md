@@ -224,3 +224,11 @@ Shared Exynos 990 kernel for HyOS990 and ShitStockModOrSomething (see README.md)
   hibernation resets the DECON and puts DSIM in ULPS, and every exit re-runs `dsim_reg_init` and `decon_reg_init`;
   command mode sends one frame per update (trigger unmasked, frame, trigger masked). Leading hypothesis for the
   stuck frame: the IDMA reads stall in a clock-gated (or stale) DPU SysMMU, which 6.18 does not drive.
+
+## 18/12/2026 — HyOS990 kernel needs (docs/hyos990-kernel-needs.md)
+
+- Every kernel interface the HyOS990 HALs, services and modules use (touch `cmd` node, Samsung battery nodes,
+  thermal_message, hyperos_perf, Millet, hypsys, mDNIe, CS40L25 timed_output, fingerprint class, sec-nfc, ION,
+  NPU, camera/WFD video nodes, boot watchdog/CACHE logs, A/B slot, KernelSU, AF_VSOCK) with the 4.19 provider and
+  the 6.18 status (upstream/port/new), the 4.19-only kexec features not to port, and the main risks (graphics
+  without ION, touch features, battery policy, EMS boosts, display). README links both new docs.
