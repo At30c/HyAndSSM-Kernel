@@ -191,3 +191,26 @@ Shared Exynos 990 kernel for HyOS990 and ShitStockModOrSomething (see README.md)
   present`. The test /init stays built into the Image as well (the loader's ramdisk is unpacked over it).
 - `hyandssm/build.sh`: the cpio passed in the test boot.img is `initramfs-loader.list` (the built-in list plus
   `/from_loader_ramdisk`).
+
+## 17/12/2026 — Display bring-up on the y2slte: first attempts (not working yet)
+
+- Facts read on the device (6.18 started by the loader): the S20+ panel is DSI command mode (DECON0 `psr_mode=2`,
+  `trig_mode=0`: hardware trigger from the panel TE) with DSC (DSIM line width 480 = 1440/3). The loader kernel stops
+  the DECON and DPP DMA before every kexec (their IOMMU tables do not survive it) and normally resets the DECON;
+  DSIM and the panel stay on and the panel keeps its last frame (the loader's message). The display SysMMUs
+  (0x19100000/0x19110000/0x19120000) read all zero. IDMA channel 0 is 0x19091000, DPP0 0x19041000 (the Samsung
+  dpp node lists the DMA block first); the loader's last frame was IOVA 0x10000000, 1440x6400 source, ABGR.
+- `drivers/soc/samsung/hyandssm-exynos990-dispdump.c` (off by default, `hyandssm_exynos990_dispdump.dispdump=1`):
+  prints the non-zero words of the display blocks, optional panic for the 16 KiB ramoops record.
+- `drivers/soc/samsung/hyandssm-exynos990-dispboot.c` (late_initcall_sync): test bands at the bottom of the
+  simple-framebuffer (0xf1000000), IDMA/DPP channel 0 for 1440x3200 ARGB at that physical address, window 5 on
+  channel 0, DECON start (`decon_reg_start` of the Samsung CAL) and the TE trigger unmasked; then samples the DECON
+  and DSIM counters. Needs the DECON configuration kept: HyOS990 lineage patch `0029` (loader kernel,
+  `decon.kexec_keep_config`) and ShitBootloader 0.3.3, which sets it before a test kernel.
+- Result (runs disp2 to disp5): the DECON keeps its configuration (GLOBAL 0x120 before, command mode), starts (RUN,
+  0x113), the TE arrives (~70 Hz, `HW_TE_CNT`), but only one frame starts (`FRAME_COUNT` 1, FRAME_START pending,
+  never FRAME_DONE) and the OUTFIFO counter stays 0: no pixels reach the DECON. DSIM stays idle with the lanes in
+  stop state; its PHY PLL is on and locked (PLL_CON0 0x1202, STAT0 1). The panel keeps the loader's message.
+- Next suspects: the IDMA not fetching (a shadow/SFR update it still needs, or the window to channel mapping), and
+  the data path register (DATA_PATH_CONTROL_2) after the stop. The full DECON/DPP/DSIM init from the Samsung CAL
+  remains the long-term path.
