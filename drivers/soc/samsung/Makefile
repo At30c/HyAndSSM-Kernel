@@ -14,3 +14,5 @@ obj-$(CONFIG_EXYNOS_REGULATOR_COUPLER) += exynos-regulator-coupler.o
 
 obj-$(CONFIG_SAMSUNG_PM_CHECK)	+= s3c-pm-check.o
 obj-$(CONFIG_ARCH_EXYNOS)	+= hyandssm-exynos990-cpupwr.o
+obj-$(CONFIG_ARCH_EXYNOS)	+= hyandssm-exynos990-dispdump.o
+obj-$(CONFIG_ARCH_EXYNOS)	+= hyandssm-exynos990-dispboot.o

@@ -9,7 +9,7 @@
  */
 #include "nolibc.h"
 
-#define SETTLE_SECONDS 8
+#define SETTLE_SECONDS 15
 
 static int kmsg = -1;
 
