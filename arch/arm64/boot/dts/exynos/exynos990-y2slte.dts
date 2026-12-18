@@ -1,0 +1,298 @@
+// SPDX-License-Identifier: GPL-2.0 OR BSD-3-Clause
+/*
+ * Samsung Galaxy S20+ LTE (y2slte/SM-G985F) device tree source, HyAndSSM first boot stage
+ *
+ * The framebuffer, the keys and the pin setup come from exynos990-x1s-common.dtsi
+ * (Copyright (c) 2024, Umer Uddin <umer.uddin@mentallysanemainliners.org>, GPL-2.0 OR BSD-3-Clause).
+ * The memory banks and the reserved regions were read from the device tree S-Boot gives the
+ * running Samsung kernel on a SM-G985F (G985FXXSNHXL1 bootloader, 17/12/2026): every region with a
+ * fixed address there is kept away from this kernel (EL2 and EL3 code, S2MPU tables, TEEGRIS,
+ * modem, ABOX, camera and the Samsung debug buffers). The ramoops region and layout match the
+ * Samsung kernel (debug-snapshot log_pstore: 16 KiB records, 8 KiB console, 8 KiB pmsg), so the
+ * ShitBootloader loader kernel saves this kernel's console after a reset.
+ */
+
+/dts-v1/;
+#include "exynos990.dtsi"
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/input/input.h>
+
+/ {
+	#address-cells = <2>;
+	#size-cells = <2>;
+
+	model = "Samsung Galaxy S20+ LTE";
+	compatible = "samsung,y2slte", "samsung,exynos990";
+
+	chosen {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		framebuffer0: framebuffer@f1000000 {
+			compatible = "simple-framebuffer";
+			reg = <0 0xf1000000 0 (1440 * 3200 * 4)>;
+			width = <1440>;
+			height = <3200>;
+			stride = <(1440 * 4)>;
+			format = "a8r8g8b8";
+		};
+	};
+
+	memory@80000000 {
+		device_type = "memory";
+		reg = <0x0 0x80000000 0x0 0x3ab00000>,
+		      <0x0 0xc1200000 0x0 0x1ee00000>,
+		      <0x0 0xe1900000 0x0 0x1e700000>,
+		      <0x8 0x80000000 0x1 0x80000000>;
+	};
+
+	reserved-memory {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		cont_splash_mem: framebuffer@f1000000 {
+			reg = <0 0xf1000000 0 0x1194000>;
+			no-map;
+		};
+
+		ramoops@eb308000 {
+			compatible = "ramoops";
+			reg = <0x0 0xeb308000 0x0 0x8000>;
+			record-size = <0x4000>;
+			console-size = <0x2000>;
+			pmsg-size = <0x2000>;
+		};
+
+		sec-debug-magic@80000000 {
+			reg = <0x0 0x80000000 0x0 0x00001000>;
+			no-map;
+		};
+
+		kaslr@80001000 {
+			reg = <0x0 0x80001000 0x0 0x00001000>;
+			no-map;
+		};
+
+		secure-camera@96000000 {
+			reg = <0x0 0x96000000 0x0 0x03200000>;
+			no-map;
+		};
+
+		el3mon-reserve@bab00000 {
+			reg = <0x0 0xbab00000 0x0 0x05500000>;
+			no-map;
+		};
+
+		el2-code@c1400000 {
+			reg = <0x0 0xc1400000 0x0 0x00200000>;
+			no-map;
+		};
+
+		s2mpu-table@c1800000 {
+			reg = <0x0 0xc1800000 0x0 0x00300000>;
+			no-map;
+		};
+
+		seclog-mem@c3000000 {
+			reg = <0x0 0xc3000000 0x0 0x00080000>;
+			no-map;
+		};
+
+		cp-rmem-2@d0000000 {
+			reg = <0x0 0xd0000000 0x0 0x04000000>;
+			no-map;
+		};
+
+		log-s2d@eb310000 {
+			reg = <0x0 0xeb310000 0x0 0x01500000>;
+			no-map;
+		};
+
+		log-arrdumppanic@ec810000 {
+			reg = <0x0 0xec810000 0x0 0x00a00000>;
+			no-map;
+		};
+
+		camera-rmem@ed210000 {
+			reg = <0x0 0xed210000 0x0 0x00100000>;
+			no-map;
+		};
+
+		teegris-rmem@ed310000 {
+			reg = <0x0 0xed310000 0x0 0x00002000>;
+			no-map;
+		};
+
+		cp-rmem@f0000000 {
+			reg = <0x0 0xf0000000 0x0 0x00800000>;
+			no-map;
+		};
+
+		abox-pci-rmem@f4200000 {
+			reg = <0x0 0xf4200000 0x0 0x00800000>;
+			no-map;
+		};
+
+		cp-msi-rmem@f6200000 {
+			reg = <0x0 0xf6200000 0x0 0x00001000>;
+			no-map;
+		};
+
+		wifi-msi-rmem@f7200000 {
+			reg = <0x0 0xf7200000 0x0 0x00001000>;
+			no-map;
+		};
+
+		abox-rdma-compr@f7fb0000 {
+			reg = <0x0 0xf7fb0000 0x0 0x00050000>;
+			no-map;
+		};
+
+		abox-rmem@f8000000 {
+			reg = <0x0 0xf8000000 0x0 0x02a00000>;
+			no-map;
+		};
+
+		header@fd900000 {
+			reg = <0x0 0xfd900000 0x0 0x00010000>;
+			no-map;
+		};
+
+		log-kernel@fd910000 {
+			reg = <0x0 0xfd910000 0x0 0x00200000>;
+			no-map;
+		};
+
+		log-platform@fdb10000 {
+			reg = <0x0 0xfdb10000 0x0 0x00400000>;
+			no-map;
+		};
+
+		log-sfr@fdf10000 {
+			reg = <0x0 0xfdf10000 0x0 0x00100000>;
+			no-map;
+		};
+
+		log-arrdumpreset@fe010000 {
+			reg = <0x0 0xfe010000 0x0 0x00a00000>;
+			no-map;
+		};
+
+		log-etm@fea10000 {
+			reg = <0x0 0xfea10000 0x0 0x00100000>;
+			no-map;
+		};
+
+		log-bcm@feb10000 {
+			reg = <0x0 0xfeb10000 0x0 0x00400000>;
+			no-map;
+		};
+
+		log-llc@fef10000 {
+			reg = <0x0 0xfef10000 0x0 0x00400000>;
+			no-map;
+		};
+
+		log-dbgc@ff310000 {
+			reg = <0x0 0xff310000 0x0 0x000f0000>;
+			no-map;
+		};
+
+		log-kevents@ff400000 {
+			reg = <0x0 0xff400000 0x0 0x00800000>;
+			no-map;
+		};
+
+		log-fatal@ffc00000 {
+			reg = <0x0 0xffc00000 0x0 0x00400000>;
+			no-map;
+		};
+
+		sec-rdx-bootdev@880000000 {
+			reg = <0x8 0x80000000 0x0 0x0ad00000>;
+			no-map;
+		};
+
+		el2-earlymem@9fec00000 {
+			reg = <0x9 0xfec00000 0x0 0x01400000>;
+			no-map;
+		};
+
+	};
+
+	gpio-keys {
+		compatible = "gpio-keys";
+
+		pinctrl-0 = <&key_power &key_voldown &key_volup>;
+		pinctrl-names = "default";
+
+		power-key {
+			label = "Power";
+			linux,code = <KEY_POWER>;
+			gpios = <&gpa2 4 GPIO_ACTIVE_LOW>;
+			wakeup-source;
+		};
+
+		voldown-key {
+			label = "Volume Down";
+			linux,code = <KEY_VOLUMEDOWN>;
+			gpios = <&gpa0 4 GPIO_ACTIVE_LOW>;
+		};
+
+		volup-key {
+			label = "Volume Up";
+			linux,code = <KEY_VOLUMEUP>;
+			gpios = <&gpa0 3 GPIO_ACTIVE_LOW>;
+		};
+	};
+};
+
+&oscclk {
+	clock-frequency = <26000000>;
+};
+
+&pinctrl_alive {
+	key_power: key-power-pins {
+		samsung,pins = "gpa2-4";
+		samsung,pin-function = <EXYNOS_PIN_FUNC_EINT>;
+		samsung,pin-pud = <EXYNOS_PIN_PULL_NONE>;
+		samsung,pin-drv = <EXYNOS5420_PIN_DRV_LV1>;
+	};
+
+	key_voldown: key-voldown-pins {
+		samsung,pins = "gpa0-4";
+		samsung,pin-function = <EXYNOS_PIN_FUNC_EINT>;
+		samsung,pin-pud = <EXYNOS_PIN_PULL_NONE>;
+		samsung,pin-drv = <EXYNOS5420_PIN_DRV_LV1>;
+	};
+
+	key_volup: key-volup-pins {
+		samsung,pins = "gpa0-3";
+		samsung,pin-function = <EXYNOS_PIN_FUNC_EINT>;
+		samsung,pin-pud = <EXYNOS_PIN_PULL_NONE>;
+		samsung,pin-drv = <EXYNOS5420_PIN_DRV_LV1>;
+	};
+};
+
+/*
+ * First boot stage: the hardware watchdog stays as the loader left it, so a hang still resets
+ * the device (the Samsung driver would stop it at probe).
+ */
+&watchdog_cl0 {
+	status = "disabled";
+};
+
+&watchdog_cl2 {
+	status = "disabled";
+};
+
+/*
+ * CPU ids: the PSCI ids this firmware takes, as in the Samsung device tree (/sys/firmware/fdt):
+ * 0x0..0x5 for the A55/A76 DynamIQ cluster and 0x100/0x101 for the two Mongoose M5. The SoC dtsi
+ * gives the M5 0x6/0x7. The real MPIDRs (0x100 ... 0x500, 0x10000, 0x10100) hang CPU_ON (third
+ * 6.18 run, 17/12/2026).
+ */
+&cpu6 { reg = <0x100>; };
+&cpu7 { reg = <0x101>; };
