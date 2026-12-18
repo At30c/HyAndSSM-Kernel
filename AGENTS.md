@@ -180,3 +180,14 @@ Shared Exynos 990 kernel for HyOS990 and ShitStockModOrSomething (see README.md)
 - Device state after the runs: `boot` holds ShitBootloader 0.3.1 (af862dd6…), the loader 0028 backup stays on prism.
 - Next: why the loader's ramdisk is not seen (initrd props in /chosen), then display (simpledrm on the
   framebuffer the loader leaves), storage (UFS) and the drivers in the plan.
+
+## 17/12/2026 — The loader's ramdisk reaches the 6.18 (run 8)
+
+- Run 7: the test /init (now printing the /chosen initrd properties, a marker file only the loader's ramdisk
+  carries, and the kernel log lines about the initrd, read with syslog(2)) showed no `linux,initrd-start/end` in
+  /chosen. Cause in the ShitBootloader: it wrote bootargs and the initrd properties at the end of /chosen, after
+  the simple-framebuffer subnode, where Linux ignores them. Fixed in ShitBootloader 0.3.2 (see that repository).
+- Run 8 (loader 0.3.2): `chosen initrd-start 0x99800000`, `Unpacking initramfs...`, `loader ramdisk marker
+  present`. The test /init stays built into the Image as well (the loader's ramdisk is unpacked over it).
+- `hyandssm/build.sh`: the cpio passed in the test boot.img is `initramfs-loader.list` (the built-in list plus
+  `/from_loader_ramdisk`).
