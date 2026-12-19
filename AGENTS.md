@@ -354,3 +354,21 @@ Shared Exynos 990 kernel for HyOS990 and ShitStockModOrSomething (see README.md)
   Samsung DPU DRM driver (Pixel 6 `google-modules/display`, 6.18) with the 990 CAL and the S20+ panel driver.
 - Note: the 6.18 config starts from the generic arm64 defconfig (e.g. the Intel e1000/e1000e/igb/igbvf PCI network
   drivers print their banners at boot); trimming it to the Exynos 990 is pending.
+
+## 18/12/2026 — DSI host and the S6E3HAB panel: DRM blanks and unblanks the screen
+
+- The S20+ panel is a Samsung S6E3HAB ("hubble2", 1440x3200 with DSC; `panel-lookup` of the Samsung y2s device
+  tree), driven on 4.19 by the Samsung MCD panel framework (`drivers/video/fbdev/exynos/panel/s6e3hab`).
+- `hyandssm-exynos990` DRM driver: `mipi_dsi_host` on the DSIM command FIFOs (`DSIM_CMD_CONFIG.PKT_GO_EN` on,
+  payload words in `DSIM_PAYLOAD` 0x5c, header in `DSIM_PKTHDR` 0x58, packet go off, poll `DSIM_FIFOCTRL` empty
+  bits 8/10 for up to 50 ms; writes only). The panel is a DSI child node (`panel@0`, `samsung,s6e3hab`) looked up
+  lazily; pipe enable runs `drm_panel_prepare` + `drm_panel_enable`, pipe disable `drm_panel_disable` +
+  `drm_panel_unprepare`.
+- `panel-samsung-s6e3hab` (new, `drivers/gpu/drm/panel`): prepare = sleep out + 20 ms, enable = display on,
+  disable = display off, unprepare = sleep in + 120 ms, each inside the level 1 key (9F A5 A5 / 9F 5A 5A), bytes
+  and delays from `s6e3hab_hubble2_a3_s0_panel.h`.
+- Test pnl1 (`docs/data/display-618-pnl1-20261218.txt`): the test /init blanks fb0 (DPMS off) 4 s after start and
+  unblanks it 3 s later. Owner: the console appeared, went dark, came back. No DSI command error in the log.
+- Next for the panel: power rails and reset (the 6.18 kernel has no S2MPS19 PMIC driver yet), the full init
+  sequence from cold, DSC PPS, brightness (the S6E3HAB dims through gamma/AOR/ELVSS tables, the MCD dimming
+  code), DSI reads (panel id), AOD.

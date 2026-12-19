@@ -1,0 +1,15 @@
+C:/Users/Ats0c/AppData/Local/Temp/claude/s/382453547512/scratchpad/test_boot.img: 1 file pushed, 0 skipped. 66.1 MB/s (23691280 bytes in 0.342s)
+log folder 2, 4 lines
+fb0: simpledrmdrmfb frame buffer device
+DECON0 started, global 0x00000133
+Initialized hyandssm-exynos990 1.0.0 for 19050000.display-controller on minor 1
+fb0: hyandssm-exynos frame buffer device
+HyAndSSM init: reached userspace
+HyAndSSM init: kernel 6.18.39-hyandssm+
+HyAndSSM init: cmdline earlycon=hyosram,0xeb30e000 keep_bootcon console=tty0 printk.time=1 clk_ignore_unused pd_ignore_unused panic=5 loglevel=8 ignore_loglevel printk.devkmsg=on
+HyAndSSM init: restarting in a few seconds
+HyAndSSM init: restart
+HyAndSSM init: blanking fb0
+HyAndSSM init: unblanking fb0
+
+[exited with code 0]
