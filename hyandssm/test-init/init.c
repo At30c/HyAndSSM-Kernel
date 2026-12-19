@@ -98,6 +98,19 @@ static const char *first_line(const char *path, char *buf, size_t size)
 	return buf;
 }
 
+static void write_file(const char *path, const char *val)
+{
+	int fd = open(path, O_WRONLY);
+
+	if (fd < 0) {
+		say("cannot open ", path);
+		return;
+	}
+	if (write(fd, val, strlen(val)) < 0)
+		say("write failed: ", path);
+	close(fd);
+}
+
 int main(void)
 {
 	struct utsname u;
@@ -127,7 +140,14 @@ int main(void)
 	say_klog_matches();
 	say("restarting in a few seconds", "");
 
-	sleep(SETTLE_SECONDS);
+	/* Display test: blank the console (DRM disable: panel display off + sleep in), then unblank. */
+	sleep(4);
+	say("blanking fb0", "");
+	write_file("/sys/class/graphics/fb0/blank", "4");
+	sleep(3);
+	say("unblanking fb0", "");
+	write_file("/sys/class/graphics/fb0/blank", "0");
+	sleep(SETTLE_SECONDS - 7);
 	say("restart", "");
 	my_syscall0(__NR_sync); /* nolibc has no sync() */
 	reboot(LINUX_REBOOT_CMD_RESTART);

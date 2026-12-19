@@ -17,6 +17,8 @@
  * device step by step on 18/12/2026 (HyAndSSM-Kernel AGENTS.md).
  */
 #include <linux/aperture.h>
+#include <linux/iopoll.h>
+#include <linux/mutex.h>
 #include <linux/delay.h>
 #include <linux/dma-mapping.h>
 #include <linux/interrupt.h>
@@ -36,6 +38,8 @@
 #include <drm/drm_gem_dma_helper.h>
 #include <drm/drm_gem_framebuffer_helper.h>
 #include <drm/drm_managed.h>
+#include <drm/drm_mipi_dsi.h>
+#include <drm/drm_panel.h>
 #include <drm/drm_modes.h>
 #include <drm/drm_probe_helper.h>
 #include <drm/drm_simple_kms_helper.h>
@@ -96,6 +100,13 @@
 #define  DSIM_SWRST_FUNCRST		BIT(8)
 #define DSIM_LINK_STATUS1		0x000c
 #define  DSIM_CMD_MODE_ACTIVE		BIT(26)
+#define DSIM_PKTHDR			0x0058
+#define DSIM_PAYLOAD			0x005c
+#define DSIM_FIFOCTRL			0x0068
+#define  DSIM_FIFOCTRL_EMPTY_PH_SFR	BIT(10)
+#define  DSIM_FIFOCTRL_EMPTY_PL_SFR	BIT(8)
+#define DSIM_CMD_CONFIG			0x0080
+#define  DSIM_CMD_CONFIG_PKT_GO_EN	BIT(16)
 #define REG_MMU_CTRL			0x0000
 #define REG_MMU_CTRL_VM			0x8000
 
@@ -107,6 +118,9 @@ struct hdpu {
 	struct drm_simple_display_pipe pipe;
 	struct drm_connector conn;
 	void __iomem *decon, *idma, *dpp, *dsim, *mmu[3];
+	struct mipi_dsi_host dsi_host;
+	struct mutex cmd_lock;	/* one command packet at a time in the DSIM FIFOs */
+	struct drm_panel *panel;
 };
 
 static inline struct hdpu *to_hdpu(struct drm_device *drm)
@@ -211,6 +225,79 @@ static void hdpu_hw_init(struct hdpu *h)
 	drm_info(&h->drm, "DECON0 started, global 0x%08x\n", readl(h->decon + GLOBAL_CONTROL));
 }
 
+/*
+ * MIPI DSI host on the DSIM command FIFOs (dsim_write_data of the Samsung driver): packet go on, the
+ * payload in 32-bit words, the 24-bit header (the DSIM adds the ECC), packet go off to send, then wait
+ * for both FIFOs to drain. Writes only for now.
+ */
+static ssize_t hdpu_dsi_transfer(struct mipi_dsi_host *host, const struct mipi_dsi_msg *msg)
+{
+	struct hdpu *h = container_of(host, struct hdpu, dsi_host);
+	struct mipi_dsi_packet pkt;
+	size_t i;
+	u32 v;
+	int ret;
+
+	if (msg->rx_len)
+		return -EOPNOTSUPP;
+	ret = mipi_dsi_create_packet(&pkt, msg);
+	if (ret)
+		return ret;
+	mutex_lock(&h->cmd_lock);
+	rmw(h->dsim + DSIM_CMD_CONFIG, DSIM_CMD_CONFIG_PKT_GO_EN, DSIM_CMD_CONFIG_PKT_GO_EN);
+	for (i = 0; i < pkt.payload_length; i += 4) {
+		v = 0;
+		for (ret = 0; ret < 4 && i + ret < pkt.payload_length; ret++)
+			v |= pkt.payload[i + ret] << (8 * ret);
+		writel(v, h->dsim + DSIM_PAYLOAD);
+	}
+	writel(pkt.header[0] | pkt.header[1] << 8 | pkt.header[2] << 16, h->dsim + DSIM_PKTHDR);
+	rmw(h->dsim + DSIM_CMD_CONFIG, DSIM_CMD_CONFIG_PKT_GO_EN, 0);
+	ret = readl_poll_timeout(h->dsim + DSIM_FIFOCTRL, v,
+				 (v & (DSIM_FIFOCTRL_EMPTY_PH_SFR | DSIM_FIFOCTRL_EMPTY_PL_SFR)) ==
+				 (DSIM_FIFOCTRL_EMPTY_PH_SFR | DSIM_FIFOCTRL_EMPTY_PL_SFR), 10, 50000);
+	mutex_unlock(&h->cmd_lock);
+	if (ret) {
+		drm_err(&h->drm, "DSI command 0x%02x not sent (fifo 0x%08x)\n", pkt.header[0], v);
+		return ret;
+	}
+	return msg->tx_len;
+}
+
+static int hdpu_dsi_attach(struct mipi_dsi_host *host, struct mipi_dsi_device *dsi)
+{
+	return 0;
+}
+
+static int hdpu_dsi_detach(struct mipi_dsi_host *host, struct mipi_dsi_device *dsi)
+{
+	return 0;
+}
+
+static const struct mipi_dsi_host_ops hdpu_dsi_ops = {
+	.attach = hdpu_dsi_attach,
+	.detach = hdpu_dsi_detach,
+	.transfer = hdpu_dsi_transfer,
+};
+
+/* The panel is the DSI child node; it probes after the host registers, so look it up lazily. */
+static struct drm_panel *hdpu_panel(struct hdpu *h)
+{
+	struct device_node *np;
+
+	if (h->panel)
+		return h->panel;
+	np = of_get_next_available_child(h->drm.dev->of_node, NULL);
+	if (np) {
+		struct drm_panel *p = of_drm_find_panel(np);
+
+		of_node_put(np);
+		if (!IS_ERR(p))
+			h->panel = p;
+	}
+	return h->panel;
+}
+
 static irqreturn_t hdpu_irq(int irq, void *arg)
 {
 	struct hdpu *h = arg;
@@ -254,11 +341,21 @@ static void hdpu_pipe_enable(struct drm_simple_display_pipe *pipe, struct drm_cr
 		hdpu_scanout(h, drm_fb_dma_get_gem_addr(plane_state->fb, plane_state, 0),
 			     plane_state->fb->pitches[0]);
 	drm_crtc_vblank_on(&pipe->crtc);
+	if (hdpu_panel(h)) {
+		drm_panel_prepare(h->panel);
+		drm_panel_enable(h->panel);
+	}
 }
 
 static void hdpu_pipe_disable(struct drm_simple_display_pipe *pipe)
 {
-	/* Stage 1 keeps the panel and the DECON running; frames simply stop changing. */
+	struct hdpu *h = to_hdpu(pipe->crtc.dev);
+
+	/* Picture off and panel asleep; the DECON keeps running (stage 1). */
+	if (hdpu_panel(h)) {
+		drm_panel_disable(h->panel);
+		drm_panel_unprepare(h->panel);
+	}
 	drm_crtc_vblank_off(&pipe->crtc);
 }
 
@@ -384,6 +481,13 @@ static int hdpu_probe(struct platform_device *pdev)
 
 	hdpu_hw_init(h);
 
+	mutex_init(&h->cmd_lock);
+	h->dsi_host.dev = dev;
+	h->dsi_host.ops = &hdpu_dsi_ops;
+	ret = mipi_dsi_host_register(&h->dsi_host);
+	if (ret)
+		return ret;
+
 	ret = devm_request_irq(dev, irq, hdpu_irq, 0, dev_name(dev), h);
 	if (ret)
 		return ret;
@@ -403,6 +507,7 @@ static void hdpu_remove(struct platform_device *pdev)
 
 	drm_dev_unplug(drm);
 	drm_atomic_helper_shutdown(drm);
+	mipi_dsi_host_unregister(&to_hdpu(drm)->dsi_host);
 }
 
 static void hdpu_shutdown(struct platform_device *pdev)

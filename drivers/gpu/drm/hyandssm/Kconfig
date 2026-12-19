@@ -5,6 +5,8 @@ config DRM_HYANDSSM_EXYNOS990
 	select DRM_KMS_HELPER
 	select DRM_GEM_DMA_HELPER
 	select DRM_CLIENT_SELECTION
+	select DRM_MIPI_DSI
+	select DRM_PANEL
 	help
 	  Minimal KMS driver for the Exynos 990 DECON0 driving the S20+ command mode DSI panel as the
 	  bootloader left it configured: one plane on IDMA channel 0, window 0, the display SysMMUs in

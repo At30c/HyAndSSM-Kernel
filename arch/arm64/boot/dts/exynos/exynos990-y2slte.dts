@@ -236,6 +236,13 @@
 		reg-names = "decon", "idma", "dpp", "dsim", "sysmmu0", "sysmmu1", "sysmmu2";
 		interrupts = <GIC_SPI 253 IRQ_TYPE_LEVEL_HIGH>;
 		interrupt-names = "frame_done";
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		panel@0 {
+			compatible = "samsung,s6e3hab";
+			reg = <0>;
+		};
 	};
 
 	gpio-keys {
