@@ -333,3 +333,24 @@ Shared Exynos 990 kernel for HyOS990 and ShitStockModOrSomething (see README.md)
   the penguin logo at the top and the red/green/blue/white test band at the bottom. Next: turn dispboot into the real
   display driver (DRM, from the Pixel 6 `google-modules/display` 6.18 driver and the 990 CAL), and decide where the
   SysMMU is put in bypass (this kernel or the ShitBootloader loader before the kexec).
+
+## 18/12/2026 — Stage 1 DRM driver: the 6.18 console on the panel through KMS
+
+- `drivers/gpu/drm/hyandssm/hyandssm_exynos990_drm.c` (branch `exynos990-6.18`, `CONFIG_DRM_HYANDSSM_EXYNOS990`): a
+  `drm_simple_display_pipe` driver on DECON0. At probe it repeats the sequence that lit the panel in test mm1 (display
+  SysMMUs CTRL_DISABLE, DECON SRESET + the 4.19 main configuration from `hyandssm_exynos990_decon_cfg.h` + command
+  mode, DSIM function reset, IDMA/DPP channel 0, window 0 with the 4.19 geometry, DECON start, TE trigger) and keeps
+  scanning the S-Boot splash until the first commit. Every commit points IDMA channel 0 at the new GEM DMA buffer and
+  requests a frame (SHADOW_REG_UPDATE_REQ global | windows, trigger unmasked); the DECON frame done interrupt (SPI
+  253) drives vblank and page flip events. Fixed 1440x3200 mode on a DSI connector, XRGB8888/ARGB8888, fbdev
+  emulation; `aperture_remove_conflicting_devices` takes 0xf1000000 over from simpledrm. Device tree node
+  `display-controller@19050000` on the y2slte; CMA 128 MiB; `dispboot` off by default.
+- Test drm1 (`docs/data/display-618-drm1-20261218.txt`): "DECON0 started, global 0x00000133", "Initialized
+  hyandssm-exynos990 1.0.0 for 19050000.display-controller on minor 1", "fb0: hyandssm-exynos frame buffer
+  device", userspace reached. Owner: the console with the penguin on the panel as in mm1, without the RGB band
+  (that band was painted by dispboot into the splash; the console now draws into the driver's own buffers).
+- Not done yet: panel power and commands (it relies on the loader keeping the panel on), brightness, blanking/DPMS,
+  more planes, the HW cursor, the SysMMU with real page tables, BTS bandwidth votes. Stage 2 is the port of the
+  Samsung DPU DRM driver (Pixel 6 `google-modules/display`, 6.18) with the 990 CAL and the S20+ panel driver.
+- Note: the 6.18 config starts from the generic arm64 defconfig (e.g. the Intel e1000/e1000e/igb/igbvf PCI network
+  drivers print their banners at boot); trimming it to the Exynos 990 is pending.
