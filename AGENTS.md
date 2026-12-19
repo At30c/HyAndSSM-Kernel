@@ -254,3 +254,11 @@ Shared Exynos 990 kernel for HyOS990 and ShitStockModOrSomething (see README.md)
   0x600-0x700, 0x7000-0x7100, 0x1800-0x1900) and the phone locked up hard again with no log kept; the ranges have
   holes that answer with an error. The module now reads only the 51 registers `cal-if/exynos9830/cmucal-sfr.c`
   lists for CMU_DPU plus the 14 `DBG_NFO_QCH_CON_*` words pmucal `dpu_save` reads (0x7050-0x7084). Not run yet.
+- Third load (only the 65 listed registers, screen on, PD status 1): no hang. Values on the working 4.19 in
+  `docs/data/cmudpu-419-y2slte-20261218.txt`: every DPU gate (DECON, DMA, DPP, WB mux, PPMU, LH, the three
+  SysMMU S1/S2 clocks, SYSREG) reads `0x00200000` (CG_VAL=1, MANUAL=0, no automatic gating: clock on); every DPU
+  Q-channel reads `0x003f0002` (ENABLE=0, CLOCK_REQ=1: hardware gating off, clock always requested);
+  `PLL_CON0_MUX_CLKCMU_DPU_BUS_USER` = 0x10 (MUX_SEL=1: the CMU_TOP clock, not OSCCLK); `DIV_CLK_DPU_BUSP` = 2;
+  `CONTROLLER_OPTION` = 0xf1000000; DBG_NFO 0x7054-0x7084 = 4. The 6.18 command line already has
+  `clk_ignore_unused pd_ignore_unused`, so unused-clock gating is not the cause there.
+- Next: dump the same registers (guarded by the PD status) from the 6.18 kernel and compare.
