@@ -20,6 +20,8 @@
 #include <linux/of.h>
 #include <linux/printk.h>
 
+#include "hyandssm-exynos990-cmudpu.h"
+
 #define FB_BASE		0xf1000000
 #define FB_W		1440
 #define FB_H		3200
@@ -104,6 +106,29 @@ static void dump(const char *name, void __iomem *va, unsigned int start, unsigne
 		pr_info("dr %s%s\n", name, line);
 }
 
+/* The CMU_DPU registers of the 4.19 comparison, only while the DPU power domain is on. */
+static void __init dump_cmudpu(const char *when)
+{
+	void __iomem *pmu = ioremap(PMU_DPU_STATUS & ~0xfff, 0x1000), *cmu;
+	u32 st;
+	int i;
+
+	if (!pmu)
+		return;
+	st = readl(pmu + (PMU_DPU_STATUS & 0xfff));
+	iounmap(pmu);
+	pr_info("hyandssm dispboot: %s: pd_dpu status 0x%08x\n", when, st);
+	if (!(st & 0x1))
+		return;
+	cmu = ioremap(CMU_DPU_BASE, 0x8000);
+	if (!cmu)
+		return;
+	for (i = 0; i < ARRAY_SIZE(hyandssm_cmudpu_regs); i++)
+		pr_info("hyandssm cmudpu %s %04x=%08x %s\n", when, hyandssm_cmudpu_regs[i].off,
+			readl(cmu + hyandssm_cmudpu_regs[i].off), hyandssm_cmudpu_regs[i].name);
+	iounmap(cmu);
+}
+
 static int __init hyandssm_dispboot(void)
 {
 	void __iomem *dma, *dpp, *decon, *fb, *dsim, *phy;
@@ -151,6 +176,7 @@ static int __init hyandssm_dispboot(void)
 		iounmap(phy);
 	}
 
+	dump_cmudpu("pre");
 	dump("pre-decon", decon, 0x000, 0x500);
 	dump("pre-idma0", dma, 0x000, 0x140);
 
@@ -218,6 +244,7 @@ static int __init hyandssm_dispboot(void)
 				readl(dsim + i + 16), readl(dsim + i + 20), readl(dsim + i + 24), readl(dsim + i + 28));
 		iounmap(dsim);
 	}
+	dump_cmudpu("post");
 	for (i = 0x80; i < 0xa0; i += 0x10)
 		pr_info("hyandssm dispboot: decon %03x: %08x %08x %08x %08x\n", i, readl(decon + i),
 			readl(decon + i + 4), readl(decon + i + 8), readl(decon + i + 12));
