@@ -73,13 +73,13 @@
 #define  HW_TRIG_EN		BIT(0)
 #define DATA_PATH_CONTROL_0	0x214
 #define DATA_PATH_CONTROL_1	0x218
-#define WIN			5
+#define WIN			0
 #define CH			0
 
 static bool dispboot = true;
 module_param(dispboot, bool, 0444);
 /* bgtest=1: no window, blender background red (checks DECON -> DSC -> DSIM -> panel alone). */
-static bool bgtest = true;
+static bool bgtest;
 module_param(bgtest, bool, 0444);
 
 static void rmw(void __iomem *r, u32 mask, u32 val)
@@ -138,6 +138,9 @@ static void __init __maybe_unused dump_cmudpu(const char *when)
  * only while the DPU power domain is on.
  */
 static u32 *dpu_pre[ARRAY_SIZE(hyandssm_dpuref)];
+/* cmp=1: print the comparison with 4.19 (fills most of the 8 KiB console record). */
+static bool cmp;
+module_param(cmp, bool, 0444);
 
 static bool __init dpu_powered(void)
 {
@@ -273,7 +276,8 @@ static int __init hyandssm_dispboot(void)
 		pr_err("hyandssm dispboot: ioremap failed\n");
 		return 0;
 	}
-	dpu_snapshot();
+	if (cmp)
+		dpu_snapshot();
 	ss = ioremap(0x19021000, 0x10);
 	if (ss) {
 		ss_pre = readl(ss + 0x8);
@@ -341,6 +345,25 @@ static int __init hyandssm_dispboot(void)
 		iounmap(dsim);
 	}
 
+	/*
+	 * The loader kernel turned the DPU SysMMUs off the way the Samsung driver does
+	 * (__sysmmu_disable_nocount: CTRL_BLOCK_DISABLE, 0x3, in REG_MMU_CTRL and REG_MMU_CTRL_VM), which keeps
+	 * them blocking every transaction: the IDMA starts and never gets data. CTRL_DISABLE (0) lets the
+	 * physical addresses through untranslated.
+	 */
+	for (i = 0; i < 3; i++) {
+		void __iomem *mmu = ioremap(0x19100000 + i * 0x10000, 0x9000);
+
+		if (!mmu)
+			continue;
+		pr_info("hyandssm dispboot: sysmmu dpud%d ctrl 0x%08x cfg 0x%08x status 0x%08x ctrl_vm 0x%08x cfg_vm 0x%08x\n",
+			i, readl(mmu), readl(mmu + 0x4), readl(mmu + 0x8), readl(mmu + 0x8000), readl(mmu + 0x8004));
+		writel(0, mmu + 0x8000);
+		writel(0, mmu);
+		pr_info("hyandssm dispboot: sysmmu dpud%d now ctrl 0x%08x ctrl_vm 0x%08x\n", i, readl(mmu), readl(mmu + 0x8000));
+		iounmap(mmu);
+	}
+
 	/* IDMA channel 0: 32-bit ARGB, physical base, no rotation, all interrupts masked. */
 	/*
 	 * Bus, QoS, recovery and deadlock registers read on the working 4.19 driver (BUS_CON and the QoS
@@ -375,8 +398,16 @@ static int __init hyandssm_dispboot(void)
 		writel(0, decon + 0x20c);		/* green 0, blue 0 */
 		writel(SHADOW_REG_UPDATE_REQ_FOR_DECON_ALL, decon + SHADOW_REG_UPDATE_REQ);
 	} else {
+		/* Window geometry of the working 4.19 frame (blender shadow 0x8000): blend function and alpha, the
+		 * second control word, start 0,0 and end 1439,3199. */
+		writel(0x00ff0d02, decon + 0x1000 + WIN * 0x30);
+		writel(0x06000600, decon + 0x1004 + WIN * 0x30);
+		writel(0, decon + 0x1008 + WIN * 0x30);
+		writel(0x0c7f059f, decon + 0x100c + WIN * 0x30);
 		rmw(decon + DATA_PATH_CONTROL_1, 0x7 << (4 * WIN), CH << (4 * WIN));
 		rmw(decon + DATA_PATH_CONTROL_0, BIT(4 * WIN), BIT(4 * WIN));
+		pr_info("hyandssm dispboot: window %d on channel %d: path0 0x%08x path1 0x%08x win ctl 0x%08x\n", WIN, CH,
+			readl(decon + DATA_PATH_CONTROL_0), readl(decon + DATA_PATH_CONTROL_1), readl(decon + 0x1000 + WIN * 0x30));
 		rmw(decon + SHADOW_REG_UPDATE_REQ, BIT(WIN), BIT(WIN));
 	}
 	rmw(decon + GLOBAL_CONTROL, GLOBAL_DECON_EN | GLOBAL_DECON_EN_F, ~0);
@@ -388,6 +419,25 @@ static int __init hyandssm_dispboot(void)
 	pr_info("hyandssm dispboot: after %d us: decon global 0x%08x trig 0x%08x path0 0x%08x path1 0x%08x\n",
 		i * 10, readl(decon + GLOBAL_CONTROL), readl(decon + HW_SW_TRIG_CONTROL),
 		readl(decon + DATA_PATH_CONTROL_0), readl(decon + DATA_PATH_CONTROL_1));
+	/*
+	 * The per-frame sequence of the Samsung driver (decon_reg_update_req_and_unmask), seen on the working
+	 * 4.19 (18/12/2026): with the DECON running, SHADOW_REG_UPDATE_REQ = global | all windows and the
+	 * trigger unmasked; the next TE starts the frame and consumes the request. A request made before the
+	 * DECON runs is applied at the start and leaves nothing pending, so no TE starts a frame.
+	 */
+	for (i = 0; i < 6; i++) {
+		u32 fc = readl(decon + 0x2a0);
+
+		writel(SHADOW_GLOBAL | SHADOW_REG_UPDATE_REQ_FOR_DECON_ALL, decon + SHADOW_REG_UPDATE_REQ);
+		rmw(decon + HW_SW_TRIG_CONTROL, HW_TRIG_MASK_DECON, 0);
+		msleep(40);
+		pr_info("hyandssm dispboot: idma0 enable 0x%08x irq 0x%08x in_con 0x%08x dpp0 enable 0x%08x irq 0x%08x\n",
+			readl(dma + IDMA_ENABLE), readl(dma + IDMA_IRQ), readl(dma + IDMA_IN_CON), readl(dpp + DPP_ENABLE),
+			readl(dpp + DPP_IRQ));
+		pr_info("hyandssm dispboot: frame request %d: frame count 0x%08x -> 0x%08x shadow 0x%08x global 0x%08x outfifo 0x%08x\n",
+			i, fc, readl(decon + 0x2a0), readl(decon + SHADOW_REG_UPDATE_REQ), readl(decon + GLOBAL_CONTROL),
+			readl(decon + 0x474));
+	}
 	dsim = ioremap(DSIM0_BASE, 0x200);
 	for (i = 0; i < 3; i++) {
 		msleep(50);
@@ -399,7 +449,8 @@ static int __init hyandssm_dispboot(void)
 	}
 	if (dsim)
 		iounmap(dsim);
-	dpu_compare();
+	if (cmp)
+		dpu_compare();
 	ss = ioremap(0x19021000, 0x10);
 	if (ss) {
 		pr_info("hyandssm dispboot: DISP_DPU_MIPI_PHY_CON pre 0x%08x now 0x%08x (4.19: 0x00000001)\n",
