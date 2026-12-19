@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: GPL-2.0-only
+config DRM_HYANDSSM_EXYNOS990
+	bool "HyAndSSM Exynos 990 display (Galaxy S20+, stage 1)"
+	depends on DRM && OF && ARM64
+	select DRM_KMS_HELPER
+	select DRM_GEM_DMA_HELPER
+	select DRM_CLIENT_SELECTION
+	help
+	  Minimal KMS driver for the Exynos 990 DECON0 driving the S20+ command mode DSI panel as the
+	  bootloader left it configured: one plane on IDMA channel 0, window 0, the display SysMMUs in
+	  bypass, vblank from the DECON frame done interrupt. Stage 1 of the HyAndSSM display work; the
+	  port of the Samsung DPU DRM driver replaces it.

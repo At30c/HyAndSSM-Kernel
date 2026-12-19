@@ -222,6 +222,22 @@
 
 	};
 
+	/*
+	 * Display (HyAndSSM stage 1 DRM driver, drivers/gpu/drm/hyandssm): DECON0, IDMA and DPP channel 0, DSIM0
+	 * and the three display SysMMUs (addresses and the frame done interrupt from the Samsung 4.19 device
+	 * tree, exynos9830-dpu.dtsi and exynos9830-sysmmu.dtsi).
+	 */
+	display-controller@19050000 {
+		compatible = "hyandssm,exynos990-decon";
+		reg = <0x0 0x19050000 0x0 0x10000>, <0x0 0x19091000 0x0 0x1000>,
+		      <0x0 0x19041000 0x0 0x1000>, <0x0 0x190c0000 0x0 0x300>,
+		      <0x0 0x19100000 0x0 0x9000>, <0x0 0x19110000 0x0 0x9000>,
+		      <0x0 0x19120000 0x0 0x9000>;
+		reg-names = "decon", "idma", "dpp", "dsim", "sysmmu0", "sysmmu1", "sysmmu2";
+		interrupts = <GIC_SPI 253 IRQ_TYPE_LEVEL_HIGH>;
+		interrupt-names = "frame_done";
+	};
+
 	gpio-keys {
 		compatible = "gpio-keys";
 

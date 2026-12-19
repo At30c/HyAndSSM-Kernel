@@ -76,7 +76,7 @@
 #define WIN			0
 #define CH			0
 
-static bool dispboot = true;
+static bool dispboot;	/* off: the stage 1 DRM driver owns the display (dispboot=1 for diagnostics) */
 module_param(dispboot, bool, 0444);
 /* bgtest=1: no window, blender background red (checks DECON -> DSC -> DSIM -> panel alone). */
 static bool bgtest;
