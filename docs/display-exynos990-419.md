@@ -115,6 +115,9 @@ owner for the DPU power domain and `aclk`.
 Values on the working 4.19 (screen on): `docs/data/cmudpu-419-y2slte-20261218.txt`. All DPU gates on (CG_VAL=1),
 all DPU Q-channels disabled with CLOCK_REQ=1, the DPU bus USER mux on the CMU_TOP clock (MUX_SEL=1).
 
+The 6.18 kernel after its scan-out attempt reads the same 65 values (`docs/data/cmudpu-618-y2slte-20261218.txt`):
+clocks and SysMMU clocking are not the problem; the DECON -> DSC -> DSIM -> panel configuration is.
+
 Learned on 18/12/2026: CMU_DPU is inside the DPU power domain (PMU 0x15860000 + 0x1e84 bit 0 = on);
 reading it with the domain off, or reading an unlisted offset, ends in an ITMON SLVERR and a hard
 lockup. Only the registers `cmucal-sfr.c` lists for `CMU_DPU` (gates 0x2000-0x2064, Q-channels 0x3000-0x3080,

@@ -262,3 +262,16 @@ Shared Exynos 990 kernel for HyOS990 and ShitStockModOrSomething (see README.md)
   `CONTROLLER_OPTION` = 0xf1000000; DBG_NFO 0x7054-0x7084 = 4. The 6.18 command line already has
   `clk_ignore_unused pd_ignore_unused`, so unused-clock gating is not the cause there.
 - Next: dump the same registers (guarded by the PD status) from the 6.18 kernel and compare.
+
+## 18/12/2026 — 6.18 test cmu1: CMU_DPU identical to the working 4.19
+
+- `hyandssm-exynos990-dispboot` reads the 65 listed CMU_DPU registers (`hyandssm-exynos990-cmudpu.h`, from the 9830
+  CAL) before and after the scan-out attempt, only when the DPU power domain is on. Test image
+  `test_boot_cmu1.img` (HyOS990 `out/diagnostics/kernel-6.18-test/`, `72d870b2...`) run once through ShitBootloader
+  0.3.3 with the DECON configuration kept; the phone came back to HyOS normally.
+- After the attempt (`docs/data/cmudpu-618-y2slte-20261218.txt`; the "pre" lines fell out of the 8 KiB console
+  record): PD status 1 and all 65 values equal to the working 4.19 (gates 0x00200000, Q-channels 0x003f0002, USER mux
+  0x10, CONTROLLER_OPTION 0xf1000000).
+- So clocks and the SysMMU clocking are ruled out. With `bgtest` (background colour only, no memory read) also not
+  reaching the panel, the problem is in the DECON -> DSC -> DSIM -> panel configuration. Next: compare the DECON and
+  DSIM registers of a working 4.19 frame with the 6.18 state, block by block (`decon_reg_init`/`dsim_reg_init`).
