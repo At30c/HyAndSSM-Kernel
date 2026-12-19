@@ -1,0 +1,19 @@
+hyandssm dispboot: before: decon global 0x00000120 trig 0x00003071 path0 0x00000000 win5 0x00000000
+hyandssm dispboot: dsim pll con0 0x00001202 stat0 0x00000001
+hyandssm dispboot: decon reset done after 0 us, global 0x00000020
+hyandssm dispboot: decon configuration restored (498 words)
+hyandssm dispboot: dsim function reset (link1 0x04000000 -> 0x00000000, 0 us)
+hyandssm dispboot: window 0 on channel 0: path0 0x00000001 path1 0x00000000 win ctl 0x00ff0d02
+hyandssm dispboot: after 0 us: decon global 0x00000133 trig 0x00003061 path0 0x00000001 path1 0x00000000
+hyandssm dispboot: idma0 enable 0x40000004 irq 0x00000000 in_con 0xff400000 dpp0 enable 0x00000805 irq 0x00000000
+hyandssm dispboot: frame request 0: frame count 0x00000000 -> 0x00000001 shadow 0x00000000 global 0x00000113 outfifo 0x00000000
+hyandssm dispboot: frame request 1: frame count 0x00000001 -> 0x00000001 shadow 0x8000003f global 0x00000113 outfifo 0x00000000
+hyandssm dispboot: frame request 2: frame count 0x00000001 -> 0x00000001 shadow 0x8000003f global 0x00000113 outfifo 0x00000000
+hyandssm dispboot: frame request 3: frame count 0x00000001 -> 0x00000001 shadow 0x8000003f global 0x00000113 outfifo 0x00000000
+hyandssm dispboot: frame request 4: frame count 0x00000001 -> 0x00000001 shadow 0x8000003f global 0x00000113 outfifo 0x00000000
+hyandssm dispboot: frame request 5: frame count 0x00000001 -> 0x00000001 shadow 0x8000003f global 0x00000113 outfifo 0x00000000
+hyandssm dispboot: +50 ms: global 0x00000113 te_cnt 0x00be00be frames 0x00000001 intpend 0x00001000 shadow 0x8000003f fifo 0x00000000 dsim link0 0x00000000 link1 0x06000000 dphy 0x0000010f
+hyandssm dispboot: +100 ms: global 0x00000113 te_cnt 0x00c100c1 frames 0x00000001 intpend 0x00001000 shadow 0x8000003f fifo 0x00000000 dsim link0 0x00000000 link1 0x06000000 dphy 0x0000010f
+hyandssm dispboot: +150 ms: global 0x00000113 te_cnt 0x00c400c4 frames 0x00000001 intpend 0x00001000 shadow 0x8000003f fifo 0x00000000 dsim link0 0x00000000 link1 0x06000000 dphy 0x0000010f
+hyandssm dispboot: DISP_DPU_MIPI_PHY_CON pre 0x00000001 now 0x00000001 (4.19: 0x00000001)
+HyAndSSM init: kernel 6.18.39-hyandssm+

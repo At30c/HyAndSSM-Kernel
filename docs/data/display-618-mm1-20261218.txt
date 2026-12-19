@@ -1,0 +1,26 @@
+hyandssm dispboot: before: decon global 0x00000120 trig 0x00003071 path0 0x00000000 win5 0x00000000
+hyandssm dispboot: dsim pll con0 0x00001202 stat0 0x00000001
+hyandssm dispboot: decon reset done after 0 us, global 0x00000020
+hyandssm dispboot: decon configuration restored (498 words)
+hyandssm dispboot: dsim function reset (link1 0x04000000 -> 0x00000000, 0 us)
+hyandssm dispboot: sysmmu dpud0 ctrl 0x00000005 cfg 0x00000000 status 0x00000000 ctrl_vm 0x00000009 cfg_vm 0x00000000
+hyandssm dispboot: sysmmu dpud0 now ctrl 0x00000000 ctrl_vm 0x00000000
+hyandssm dispboot: sysmmu dpud1 ctrl 0x00000005 cfg 0x00000000 status 0x00000000 ctrl_vm 0x00000009 cfg_vm 0x00000000
+hyandssm dispboot: sysmmu dpud1 now ctrl 0x00000000 ctrl_vm 0x00000000
+hyandssm dispboot: sysmmu dpud2 ctrl 0x00000005 cfg 0x00000000 status 0x00000000 ctrl_vm 0x00000009 cfg_vm 0x00000000
+hyandssm dispboot: sysmmu dpud2 now ctrl 0x00000000 ctrl_vm 0x00000000
+hyandssm dispboot: window 0 on channel 0: path0 0x00000001 path1 0x00000000 win ctl 0x00ff0d02
+hyandssm dispboot: after 0 us: decon global 0x00000133 trig 0x00003061 path0 0x00000001 path1 0x00000000
+hyandssm dispboot: idma0 enable 0x40000000 irq 0x00010000 in_con 0xff400000 dpp0 enable 0x00000801 irq 0x00000000
+hyandssm dispboot: frame request 0: frame count 0x00000000 -> 0x00000002 shadow 0x00000000 global 0x00000133 outfifo 0x00000000
+hyandssm dispboot: idma0 enable 0x40000004 irq 0x00010000 in_con 0xff400000 dpp0 enable 0x00000805 irq 0x00000000
+hyandssm dispboot: frame request 1: frame count 0x00000002 -> 0x00000005 shadow 0x00000000 global 0x00000113 outfifo 0x08f50000
+hyandssm dispboot: frame request 2: frame count 0x00000005 -> 0x00000008 shadow 0x00000000 global 0x00000113 outfifo 0x00000000
+hyandssm dispboot: frame request 3: frame count 0x00000008 -> 0x0000000a shadow 0x00000000 global 0x00000133 outfifo 0x00000000
+hyandssm dispboot: frame request 4: frame count 0x0000000a -> 0x0000000d shadow 0x00000000 global 0x00000113 outfifo 0x07510000
+hyandssm dispboot: frame request 5: frame count 0x0000000d -> 0x0000000f shadow 0x00000000 global 0x00000133 outfifo 0x00000000
+hyandssm dispboot: +50 ms: global 0x00000113 te_cnt 0x00b100b1 frames 0x00000013 intpend 0x00003000 shadow 0x00000000 fifo 0x077a007c dsim link0 0x00000000 link1 0x0600077a dphy 0x0007fc00
+hyandssm dispboot: +100 ms: global 0x00000133 te_cnt 0x00b400b4 frames 0x00000016 intpend 0x00003000 shadow 0x00000000 fifo 0x00000000 dsim link0 0x00000000 link1 0x04000000 dphy 0x0000010f
+hyandssm dispboot: +150 ms: global 0x00000113 te_cnt 0x00b800b8 frames 0x0000001a intpend 0x00003000 shadow 0x00000000 fifo 0x00ac0044 dsim link0 0x00000000 link1 0x060000ac dphy 0x0007fc00
+hyandssm dispboot: DISP_DPU_MIPI_PHY_CON pre 0x00000001 now 0x00000001 (4.19: 0x00000001)
+HyAndSSM init: kernel 6.18.39-hyandssm+

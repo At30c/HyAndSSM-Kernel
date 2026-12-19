@@ -308,3 +308,25 @@ Shared Exynos 990 kernel for HyOS990 and ShitStockModOrSomething (see README.md)
   4.19 capture is during an update (registers sampled while a frame is being sent), and the per-frame sequence of the
   CAL (`decon_reg_update_req_and_unmask`, `decon_reg_set_trigger`, DSIM `dsim_reg_start`/HS clock) is what 6.18 still
   does differently. Also open: the secure trigger mask `HW_SW_TRIG_CONTROL_SECURE` (0x7c) reads 0x70 on both.
+
+## 18/12/2026 — 6.18: frames reach the DSIM (DPU SysMMU left enabled by the loader)
+
+- Per-frame capture on the working 4.19 (`docs/data/frame-sequence-419-y2slte-20261218.txt`, HyOS990 module
+  `hyos_dispregs4`, UI animating): between frames SHADOW_REG_UPDATE_REQ = 0x8000003f is pending, the trigger
+  unmasked, DSIM_LINK_STATUS1 = 0x04000000 (that is the normal wait state, not a hang); the TE starts the frame
+  (FRAME_COUNT +1), consumes the request, the DECON leaves IDLE (0x133 -> 0x113), the OUTFIFO fills, the DSIM counts
+  transfers, the D-PHY goes HS (0x7fc00), then the driver masks the trigger. Windows 0-2 on channels 5, 3, 1
+  (DATA_PATH_CONTROL_0 0x111, _1 0x135); window 0 shadow: WIN_CONTROL_0 0x00ff0d02, _1 0x06000600, start 0, end
+  0x0c7f059f.
+- 6.18 fixes found step by step (`docs/data/display-618-*-20261218.txt`):
+  1. pf1: a frame starts only on a TE with an update request pending; dispboot made the request before the DECON
+     ran, so it was consumed at the start. Now: DECON running, then SHADOW_REG_UPDATE_REQ = global | windows and the
+     trigger unmasked (the CAL `decon_reg_update_req_and_unmask`).
+  2. w01/wg2: the background colour alone (no window) never makes a frame; window 0 with the 4.19 geometry starts
+     one (FRAME_START pending), but the IDMA stays busy with no data.
+  3. mm1: the DPU SysMMUs (0x19100000/0x19110000/0x19120000) arrive with REG_MMU_CTRL 0x5 (CTRL_ENABLE) and
+     REG_MMU_CTRL_VM 0x9: translation on, with the loader kernel's page table, which 6.18 has overwritten.
+     Writing 0 (CTRL_DISABLE) to both lets the physical framebuffer address through: FRAME_COUNT climbs on every TE
+     (0x1a after ~400 ms), INTERRUPT_PENDING 0x3000 (frame start + done), OUTFIFO and DSIM transfer counts move, the
+     D-PHY is in HS, and frames keep coming after dispboot stops requesting them.
+- Whether the panel showed the test band (red, green, blue, white at the bottom) is being checked with the owner.
