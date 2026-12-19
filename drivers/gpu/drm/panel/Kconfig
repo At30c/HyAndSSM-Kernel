@@ -812,9 +812,11 @@ config DRM_PANEL_SAMSUNG_S6E3HAB
 	tristate "Samsung S6E3HAB DSI command mode panel (Galaxy S20+)"
 	depends on OF
 	depends on DRM_MIPI_DSI
+	depends on SPI
+	depends on BACKLIGHT_CLASS_DEVICE
 	help
-	  The 1440x3200 command mode panel of the Galaxy S20+. Stage 1: picture on/off only (the
-	  bootloader powers and initialises it).
+	  The 1440x3200 command mode panel of the Galaxy S20+. Picture on/off and brightness
+	  (the bootloader powers and initialises it).
 
 config DRM_PANEL_SAMSUNG_S6E3HA8
 	tristate "Samsung S6E3HA8 DSI video mode panel"

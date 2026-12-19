@@ -223,6 +223,27 @@
 	};
 
 	/*
+	 * SPI flash on the panel with the factory dimming tables of each panel (Samsung spi_20 and poc_spi,
+	 * exynos990-y2s_common.dtsi). Read once with GPIOs, so the CMGP USI and its clocks are not needed.
+	 */
+	spi-panel-flash {
+		compatible = "spi-gpio";
+		sck-gpios = <&gpm4 0 GPIO_ACTIVE_HIGH>;
+		mosi-gpios = <&gpm5 0 GPIO_ACTIVE_HIGH>;
+		miso-gpios = <&gpm6 0 GPIO_ACTIVE_HIGH>;
+		cs-gpios = <&gpm7 0 GPIO_ACTIVE_LOW>;
+		num-chipselects = <1>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		panel_flash: flash@0 {
+			compatible = "samsung,s6e3hab-flash";
+			reg = <0>;
+			spi-max-frequency = <12500000>;
+		};
+	};
+
+	/*
 	 * Display (HyAndSSM stage 1 DRM driver, drivers/gpu/drm/hyandssm): DECON0, IDMA and DPP channel 0, DSIM0
 	 * and the three display SysMMUs (addresses and the frame done interrupt from the Samsung 4.19 device
 	 * tree, exynos9830-dpu.dtsi and exynos9830-sysmmu.dtsi).
@@ -242,6 +263,7 @@
 		panel@0 {
 			compatible = "samsung,s6e3hab";
 			reg = <0>;
+			samsung,dimming-flash = <&panel_flash>;
 		};
 	};
 

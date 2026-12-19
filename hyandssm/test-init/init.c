@@ -9,8 +9,6 @@
  */
 #include "nolibc.h"
 
-#define SETTLE_SECONDS 15
-
 static int kmsg = -1;
 
 static void say(const char *a, const char *b)
@@ -140,14 +138,21 @@ int main(void)
 	say_klog_matches();
 	say("restarting in a few seconds", "");
 
-	/* Display test: blank the console (DRM disable: panel display off + sleep in), then unblank. */
-	sleep(4);
+	/* Display test: four brightness levels (about 3, 15, 183 and 420 nit), then blank and unblank. */
+	for (int i = 0; i < 4; i++) {
+		static const char *const level[] = { "700", "5000", "12800", "25500" };
+
+		sleep(i ? 3 : 2);
+		say("brightness ", level[i]);
+		write_file("/sys/class/backlight/panel/brightness", level[i]);
+	}
+	sleep(3);
 	say("blanking fb0", "");
 	write_file("/sys/class/graphics/fb0/blank", "4");
-	sleep(3);
+	sleep(2);
 	say("unblanking fb0", "");
 	write_file("/sys/class/graphics/fb0/blank", "0");
-	sleep(SETTLE_SECONDS - 7);
+	sleep(2);
 	say("restart", "");
 	my_syscall0(__NR_sync); /* nolibc has no sync() */
 	reboot(LINUX_REBOOT_CMD_RESTART);

@@ -44,6 +44,7 @@
 #include <drm/drm_probe_helper.h>
 #include <drm/drm_simple_kms_helper.h>
 #include <drm/drm_vblank.h>
+#include <video/mipi_display.h>
 
 #include "hyandssm_exynos990_decon_cfg.h"
 
@@ -100,9 +101,14 @@
 #define  DSIM_SWRST_FUNCRST		BIT(8)
 #define DSIM_LINK_STATUS1		0x000c
 #define  DSIM_CMD_MODE_ACTIVE		BIT(26)
+#define DSIM_INTSRC			0x0050
+#define  DSIM_INTSRC_RX_DATA_DONE	BIT(18)
 #define DSIM_PKTHDR			0x0058
+#define  DSIM_PKTHDR_BTA		BIT(24)
 #define DSIM_PAYLOAD			0x005c
+#define DSIM_RXFIFO			0x0060
 #define DSIM_FIFOCTRL			0x0068
+#define  DSIM_FIFOCTRL_EMPTY_RX		BIT(12)
 #define  DSIM_FIFOCTRL_EMPTY_PH_SFR	BIT(10)
 #define  DSIM_FIFOCTRL_EMPTY_PL_SFR	BIT(8)
 #define DSIM_CMD_CONFIG			0x0080
@@ -226,42 +232,100 @@ static void hdpu_hw_init(struct hdpu *h)
 }
 
 /*
- * MIPI DSI host on the DSIM command FIFOs (dsim_write_data of the Samsung driver): packet go on, the
- * payload in 32-bit words, the 24-bit header (the DSIM adds the ECC), packet go off to send, then wait
- * for both FIFOs to drain. Writes only for now.
+ * MIPI DSI host on the DSIM command FIFOs (dsim_write_data and dsim_read_data of the Samsung driver):
+ * packet go on, the payload in 32-bit words, the 24-bit header (the DSIM adds the ECC; bit 24 asks for a
+ * bus turnaround on reads), packet go off to send, then wait for both FIFOs to drain. A read then waits
+ * for DSIM_INTSRC.RX_DATA_DONE and parses DSIM_RXFIFO.
  */
+static int hdpu_dsi_read_reply(struct hdpu *h, const struct mipi_dsi_msg *msg)
+{
+	u8 *buf = msg->rx_buf;
+	unsigned int n, i;
+	u32 w, v;
+	int ret;
+
+	ret = readl_poll_timeout(h->dsim + DSIM_INTSRC, v, v & DSIM_INTSRC_RX_DATA_DONE, 10, 100000);
+	writel(DSIM_INTSRC_RX_DATA_DONE, h->dsim + DSIM_INTSRC);
+	if (ret)
+		return ret;
+	while (!(readl(h->dsim + DSIM_FIFOCTRL) & DSIM_FIFOCTRL_EMPTY_RX)) {
+		w = readl(h->dsim + DSIM_RXFIFO);
+		switch (w & 0xff) {
+		case MIPI_DSI_RX_ACKNOWLEDGE_AND_ERROR_REPORT:
+			drm_err(&h->drm, "DSI read 0x%02x: error report 0x%04x\n",
+				msg->tx_len ? ((u8 *)msg->tx_buf)[0] : 0, (w >> 8) & 0xffff);
+			return -EIO;
+		case MIPI_DSI_RX_END_OF_TRANSMISSION:
+			continue;
+		case MIPI_DSI_RX_DCS_SHORT_READ_RESPONSE_1BYTE:
+		case MIPI_DSI_RX_GENERIC_SHORT_READ_RESPONSE_1BYTE:
+		case MIPI_DSI_RX_DCS_SHORT_READ_RESPONSE_2BYTE:
+		case MIPI_DSI_RX_GENERIC_SHORT_READ_RESPONSE_2BYTE:
+			n = ((w & 0xff) == MIPI_DSI_RX_DCS_SHORT_READ_RESPONSE_2BYTE ||
+			     (w & 0xff) == MIPI_DSI_RX_GENERIC_SHORT_READ_RESPONSE_2BYTE) ? 2 : 1;
+			n = min_t(unsigned int, n, msg->rx_len);
+			for (i = 0; i < n; i++)
+				buf[i] = w >> (8 + 8 * i);
+			return n;
+		case MIPI_DSI_RX_DCS_LONG_READ_RESPONSE:
+		case MIPI_DSI_RX_GENERIC_LONG_READ_RESPONSE:
+			n = (w >> 8) & 0xffff;
+			for (i = 0; i < n; i++) {
+				if (!(i % 4))
+					w = readl(h->dsim + DSIM_RXFIFO);
+				if (i < msg->rx_len)
+					buf[i] = w >> (8 * (i % 4));
+			}
+			return min_t(unsigned int, n, msg->rx_len);
+		default:
+			drm_err(&h->drm, "DSI read: unexpected packet 0x%08x\n", w);
+			return -EIO;
+		}
+	}
+	return -ENODATA;
+}
+
 static ssize_t hdpu_dsi_transfer(struct mipi_dsi_host *host, const struct mipi_dsi_msg *msg)
 {
 	struct hdpu *h = container_of(host, struct hdpu, dsi_host);
 	struct mipi_dsi_packet pkt;
-	size_t i;
+	bool read = msg->rx_len && msg->rx_buf;
+	size_t i, b;
 	u32 v;
 	int ret;
 
-	if (msg->rx_len)
-		return -EOPNOTSUPP;
 	ret = mipi_dsi_create_packet(&pkt, msg);
 	if (ret)
 		return ret;
 	mutex_lock(&h->cmd_lock);
+	if (read) {
+		writel(DSIM_INTSRC_RX_DATA_DONE, h->dsim + DSIM_INTSRC);
+		for (i = 0; i < 64 && !(readl(h->dsim + DSIM_FIFOCTRL) & DSIM_FIFOCTRL_EMPTY_RX); i++)
+			readl(h->dsim + DSIM_RXFIFO);	/* drop stale replies */
+	}
 	rmw(h->dsim + DSIM_CMD_CONFIG, DSIM_CMD_CONFIG_PKT_GO_EN, DSIM_CMD_CONFIG_PKT_GO_EN);
 	for (i = 0; i < pkt.payload_length; i += 4) {
 		v = 0;
-		for (ret = 0; ret < 4 && i + ret < pkt.payload_length; ret++)
-			v |= pkt.payload[i + ret] << (8 * ret);
+		for (b = 0; b < 4 && i + b < pkt.payload_length; b++)
+			v |= pkt.payload[i + b] << (8 * b);
 		writel(v, h->dsim + DSIM_PAYLOAD);
 	}
-	writel(pkt.header[0] | pkt.header[1] << 8 | pkt.header[2] << 16, h->dsim + DSIM_PKTHDR);
+	writel(pkt.header[0] | pkt.header[1] << 8 | pkt.header[2] << 16 | (read ? DSIM_PKTHDR_BTA : 0),
+	       h->dsim + DSIM_PKTHDR);
 	rmw(h->dsim + DSIM_CMD_CONFIG, DSIM_CMD_CONFIG_PKT_GO_EN, 0);
 	ret = readl_poll_timeout(h->dsim + DSIM_FIFOCTRL, v,
 				 (v & (DSIM_FIFOCTRL_EMPTY_PH_SFR | DSIM_FIFOCTRL_EMPTY_PL_SFR)) ==
 				 (DSIM_FIFOCTRL_EMPTY_PH_SFR | DSIM_FIFOCTRL_EMPTY_PL_SFR), 10, 50000);
-	mutex_unlock(&h->cmd_lock);
 	if (ret) {
-		drm_err(&h->drm, "DSI command 0x%02x not sent (fifo 0x%08x)\n", pkt.header[0], v);
-		return ret;
+		drm_err(&h->drm, "DSI packet 0x%02x not sent (fifo 0x%08x)\n", pkt.header[0], v);
+		goto out;
 	}
-	return msg->tx_len;
+	ret = read ? hdpu_dsi_read_reply(h, msg) : msg->tx_len;
+	if (read && ret < 0)
+		drm_err(&h->drm, "DSI read 0x%02x failed: %d\n", msg->tx_len ? ((u8 *)msg->tx_buf)[0] : 0, ret);
+out:
+	mutex_unlock(&h->cmd_lock);
+	return ret;
 }
 
 static int hdpu_dsi_attach(struct mipi_dsi_host *host, struct mipi_dsi_device *dsi)
