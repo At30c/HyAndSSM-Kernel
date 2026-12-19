@@ -240,3 +240,17 @@ Shared Exynos 990 kernel for HyOS990 and ShitStockModOrSomething (see README.md)
   through the Samsung `cmd` node and the sponge low power processor: `aot_enable`, `set_low_power_sensitivity`,
   `aod_enable`, `singletap_enable`, `spay`, `fod_enable`, `set_fod_rect`, `set_temperature`, `glove_mode`, and the
   `enabled` node. Plan: upstream base + a minimal sec_cmd-compatible class with only those commands + sponge access.
+
+## 18/12/2026 — CMU_DPU read on the working 4.19 (two hangs, method fixed)
+
+- First load of the HyOS990 diagnostics module (`hyos_dispregs.ko`, on the y2slte 4.19 kernel #32): the screen was
+  dozing, `decon_hiber_block_exit` returned 0 but the DPU power domain stayed off ("DPU power off state", DECON0
+  state 6), and the first read, CMU_DPU 0x19002000 (a valid gate register), ended in `ITMON: CPU2 / DPU /
+  0x19002000 / R / SLVERR` and a hard lockup; only `sysrq b` rebooted the phone.
+- So CMU_DPU (0x19000000) lives inside the DPU power domain: nothing in it may be touched before the domain is on.
+  The domain status is PMU 0x15860000 + 0x1e84, bit 0 (the CAL `dpu_on` sequence writes `DPU_CONFIGURATION`
+  0x1e80 bit 0 and waits for that bit). On 6.18 the power domain must be on before any CMU_DPU, DECON or DSIM access.
+- Second load (screen on, status 0x00000001): the module still read whole ranges (0x2000-0x2100, 0x3000-0x3100,
+  0x600-0x700, 0x7000-0x7100, 0x1800-0x1900) and the phone locked up hard again with no log kept; the ranges have
+  holes that answer with an error. The module now reads only the 51 registers `cal-if/exynos9830/cmucal-sfr.c`
+  lists for CMU_DPU plus the 14 `DBG_NFO_QCH_CON_*` words pmucal `dpu_save` reads (0x7050-0x7084). Not run yet.

@@ -112,6 +112,11 @@ owner for the DPU power domain and `aclk`.
 5. **DPP/IDMA**: `dpp_reg_init` + `dpp_reg_configure_params` for one ARGB plane.
 6. Later: BTS bandwidth votes, DQE (colour), panel commands (brightness, AOD), partial update.
 
+Learned on 18/12/2026: CMU_DPU is inside the DPU power domain (PMU 0x15860000 + 0x1e84 bit 0 = on);
+reading it with the domain off, or reading an unlisted offset, ends in an ITMON SLVERR and a hard
+lockup. Only the registers `cmucal-sfr.c` lists for `CMU_DPU` (gates 0x2000-0x2064, Q-channels 0x3000-0x3080,
+0x600/0x604, 0x800, 0x1800) are safe to read.
+
 Open questions for the device: CMU_DPU gate and Q-channel values on the working 4.19, whether the
 normal world can write the SysMMU `REG_MMU_CTRL`, and whether the S-Boot splash already runs with
 the SysMMU in bypass (`hold-rpm-on-boot`).
