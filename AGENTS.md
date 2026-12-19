@@ -295,3 +295,16 @@ Shared Exynos 990 kernel for HyOS990 and ShitStockModOrSomething (see README.md)
   bgtest. The DECON produces no pixels: its internal state (FIFOs, SRAM, DSC) is probably stuck like the DSIM was.
 - Next: a DECON software reset followed by the CAL `decon_reg_init` sequence (or a replay of the main registers), or
   making the loader stop the DECON at a frame boundary instead of mid-frame.
+- Tests rs1/rs2 (`docs/data/decon-dsim-618-rs{1,2}-20261218.txt`): DECON software reset (`GLOBAL_CONTROL.SRESET`,
+  the CAL `decon_reg_reset`), then the main configuration written back from the 4.19 values (498 words: DECON
+  0x0004-0x03fc, blender, DSC0, DSC1; GLOBAL_CONTROL, interrupt/timeout, shadow request, SECURE_CONTROL and counters
+  skipped), command mode set again (rs1 forgot it: the reset clears `GLOBAL_CONTROL.OPERATION_MODE`, the DECON ran in
+  video mode), then the DSIM function reset and the usual start with the background-only bgtest. Same result: the
+  DECON runs (0x113), TE arrives, the DSIM goes active with a zero transfer count, nothing reaches the panel. A stuck
+  DECON internal state is ruled out too.
+- Note: the dispboot "frames" (0x2a0) and "intpend" (0x04c) samples are not named registers in the 9830 CAL; use
+  the CAL interrupt pending and OUTFIFO counter registers in the next round.
+- Remaining differences with a working frame: the 4.19 reference was idle (no frame in flight), so the next useful
+  4.19 capture is during an update (registers sampled while a frame is being sent), and the per-frame sequence of the
+  CAL (`decon_reg_update_req_and_unmask`, `decon_reg_set_trigger`, DSIM `dsim_reg_start`/HS clock) is what 6.18 still
+  does differently. Also open: the secure trigger mask `HW_SW_TRIG_CONTROL_SECURE` (0x7c) reads 0x70 on both.
