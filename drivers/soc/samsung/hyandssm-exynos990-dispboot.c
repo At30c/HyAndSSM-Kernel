@@ -21,6 +21,8 @@
 #include <linux/printk.h>
 
 #include "hyandssm-exynos990-cmudpu.h"
+#include "hyandssm-exynos990-dpuref.h"
+#include <linux/slab.h>
 
 #define FB_BASE		0xf1000000
 #define FB_W		1440
@@ -85,7 +87,7 @@ static void rmw(void __iomem *r, u32 mask, u32 val)
 	writel((readl(r) & ~mask) | (val & mask), r);
 }
 
-static void dump(const char *name, void __iomem *va, unsigned int start, unsigned int end)
+static void __maybe_unused dump(const char *name, void __iomem *va, unsigned int start, unsigned int end)
 {
 	char line[160];
 	unsigned int off, n = 0, len = 0;
@@ -107,7 +109,7 @@ static void dump(const char *name, void __iomem *va, unsigned int start, unsigne
 }
 
 /* The CMU_DPU registers of the 4.19 comparison, only while the DPU power domain is on. */
-static void __init dump_cmudpu(const char *when)
+static void __init __maybe_unused dump_cmudpu(const char *when)
 {
 	void __iomem *pmu = ioremap(PMU_DPU_STATUS & ~0xfff, 0x1000), *cmu;
 	u32 st;
@@ -129,9 +131,89 @@ static void __init dump_cmudpu(const char *when)
 	iounmap(cmu);
 }
 
+/*
+ * The display blocks against the working 4.19 values (hyandssm-exynos990-dpuref.h): snapshot() keeps
+ * the state the loader left, compare() prints every word where that state or the current one differs
+ * from 4.19, as "cmp <block> <offset> 419=<v> pre=<v> now=<v>". Only the CAL-documented ranges, and
+ * only while the DPU power domain is on.
+ */
+static u32 *dpu_pre[ARRAY_SIZE(hyandssm_dpuref)];
+
+static bool __init dpu_powered(void)
+{
+	void __iomem *pmu = ioremap(PMU_DPU_STATUS & ~0xfff, 0x1000);
+	u32 st;
+
+	if (!pmu)
+		return false;
+	st = readl(pmu + (PMU_DPU_STATUS & 0xfff));
+	iounmap(pmu);
+	return st & 0x1;
+}
+
+static void __init dpu_read(int b, u32 *dst)
+{
+	const struct hyandssm_dpuref *r = &hyandssm_dpuref[b];
+	void __iomem *va = ioremap(r->base, r->start + r->n * 4);
+	unsigned int i;
+
+	if (!va)
+		return;
+	for (i = 0; i < r->n; i++)
+		dst[i] = readl(va + r->start + i * 4);
+	iounmap(va);
+}
+
+static void __init dpu_snapshot(void)
+{
+	int b;
+
+	if (!dpu_powered())
+		return;
+	for (b = 0; b < ARRAY_SIZE(hyandssm_dpuref); b++) {
+		dpu_pre[b] = kcalloc(hyandssm_dpuref[b].n, sizeof(u32), GFP_KERNEL);
+		if (dpu_pre[b])
+			dpu_read(b, dpu_pre[b]);
+	}
+}
+
+static void __init dpu_compare(void)
+{
+	int b, lines = 0;
+	unsigned int i;
+	u32 *now;
+
+	if (!dpu_powered()) {
+		pr_info("hyandssm cmp: DPU power domain off\n");
+		return;
+	}
+	for (b = 0; b < ARRAY_SIZE(hyandssm_dpuref); b++) {
+		const struct hyandssm_dpuref *r = &hyandssm_dpuref[b];
+
+		now = kcalloc(r->n, sizeof(u32), GFP_KERNEL);
+		if (!now)
+			continue;
+		dpu_read(b, now);
+		for (i = 0; i < r->n; i++) {
+			u32 pre = dpu_pre[b] ? dpu_pre[b][i] : 0;
+
+			if (pre == r->val[i] && now[i] == r->val[i])
+				continue;
+			pr_info("cmp %s %04x 419=%08x pre=%08x now=%08x\n", r->name, r->start + i * 4,
+				r->val[i], pre, now[i]);
+			lines++;
+		}
+		kfree(now);
+		kfree(dpu_pre[b]);
+	}
+	pr_info("hyandssm cmp: %d words differ from 4.19\n", lines);
+}
+
 static int __init hyandssm_dispboot(void)
 {
 	void __iomem *dma, *dpp, *decon, *fb, *dsim, *phy;
+	void __iomem *ss;
+	u32 ss_pre = 0;
 	int i, x, y;
 
 	if (!dispboot || !of_machine_is_compatible("samsung,exynos990"))
@@ -142,6 +224,12 @@ static int __init hyandssm_dispboot(void)
 	if (!dma || !dpp || !decon) {
 		pr_err("hyandssm dispboot: ioremap failed\n");
 		return 0;
+	}
+	dpu_snapshot();
+	ss = ioremap(0x19021000, 0x10);
+	if (ss) {
+		ss_pre = readl(ss + 0x8);
+		iounmap(ss);
 	}
 	pr_info("hyandssm dispboot: before: decon global 0x%08x trig 0x%08x path0 0x%08x win5 0x%08x\n",
 		readl(decon + GLOBAL_CONTROL), readl(decon + HW_SW_TRIG_CONTROL),
@@ -176,9 +264,25 @@ static int __init hyandssm_dispboot(void)
 		iounmap(phy);
 	}
 
-	dump_cmudpu("pre");
-	dump("pre-decon", decon, 0x000, 0x500);
-	dump("pre-idma0", dma, 0x000, 0x140);
+
+	/*
+	 * The DSIM arrives stuck in command mode (DSIM_LINK_STATUS1 bit 26 set, transfer count 0): the
+	 * loader stopped the DECON in the middle of a frame. dsim_reg_function_reset of the CAL
+	 * (DSIM_SWRST.FUNCRST) resets its state machine and keeps the SFR configuration.
+	 */
+	dsim = ioremap(DSIM0_BASE, 0x200);
+	if (dsim) {
+		u32 ls1 = readl(dsim + 0xc);
+
+		if (ls1 & BIT(26)) {
+			writel(readl(dsim + 0x4) | BIT(8), dsim + 0x4);
+			for (i = 0; i < 1000 && (readl(dsim + 0x4) & BIT(8)); i++)
+				udelay(10);
+			pr_info("hyandssm dispboot: dsim function reset (link1 0x%08x -> 0x%08x, %d us)\n",
+				ls1, readl(dsim + 0xc), i * 10);
+		}
+		iounmap(dsim);
+	}
 
 	/* IDMA channel 0: 32-bit ARGB, physical base, no rotation, all interrupts masked. */
 	/*
@@ -227,7 +331,6 @@ static int __init hyandssm_dispboot(void)
 	pr_info("hyandssm dispboot: after %d us: decon global 0x%08x trig 0x%08x path0 0x%08x path1 0x%08x\n",
 		i * 10, readl(decon + GLOBAL_CONTROL), readl(decon + HW_SW_TRIG_CONTROL),
 		readl(decon + DATA_PATH_CONTROL_0), readl(decon + DATA_PATH_CONTROL_1));
-	dump("post-idma0", dma, 0x000, 0x140);
 	dsim = ioremap(DSIM0_BASE, 0x200);
 	for (i = 0; i < 3; i++) {
 		msleep(50);
@@ -237,17 +340,15 @@ static int __init hyandssm_dispboot(void)
 			readl(decon + 0x474), dsim ? readl(dsim + 0x8) : 0, dsim ? readl(dsim + 0xc) : 0,
 			dsim ? readl(dsim + 0x1c) : 0);
 	}
-	if (dsim) {
-		for (i = 0; i < 0x120; i += 0x20)
-			pr_info("hyandssm dispboot: dsim %03x: %08x %08x %08x %08x %08x %08x %08x %08x\n", i,
-				readl(dsim + i), readl(dsim + i + 4), readl(dsim + i + 8), readl(dsim + i + 12),
-				readl(dsim + i + 16), readl(dsim + i + 20), readl(dsim + i + 24), readl(dsim + i + 28));
+	if (dsim)
 		iounmap(dsim);
+	dpu_compare();
+	ss = ioremap(0x19021000, 0x10);
+	if (ss) {
+		pr_info("hyandssm dispboot: DISP_DPU_MIPI_PHY_CON pre 0x%08x now 0x%08x (4.19: 0x00000001)\n",
+			ss_pre, readl(ss + 0x8));
+		iounmap(ss);
 	}
-	dump_cmudpu("post");
-	for (i = 0x80; i < 0xa0; i += 0x10)
-		pr_info("hyandssm dispboot: decon %03x: %08x %08x %08x %08x\n", i, readl(decon + i),
-			readl(decon + i + 4), readl(decon + i + 8), readl(decon + i + 12));
 	iounmap(decon);
 	iounmap(dpp);
 	iounmap(dma);
