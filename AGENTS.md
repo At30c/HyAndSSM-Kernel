@@ -329,4 +329,7 @@ Shared Exynos 990 kernel for HyOS990 and ShitStockModOrSomething (see README.md)
      Writing 0 (CTRL_DISABLE) to both lets the physical framebuffer address through: FRAME_COUNT climbs on every TE
      (0x1a after ~400 ms), INTERRUPT_PENDING 0x3000 (frame start + done), OUTFIFO and DSIM transfer counts move, the
      D-PHY is in HS, and frames keep coming after dispboot stops requesting them.
-- Whether the panel showed the test band (red, green, blue, white at the bottom) is being checked with the owner.
+- **First picture from the 6.18 kernel on the S20+ panel** (owner, test mm1, 18/12/2026): the kernel console text with
+  the penguin logo at the top and the red/green/blue/white test band at the bottom. Next: turn dispboot into the real
+  display driver (DRM, from the Pixel 6 `google-modules/display` 6.18 driver and the 990 CAL), and decide where the
+  SysMMU is put in bypass (this kernel or the ShitBootloader loader before the kexec).
