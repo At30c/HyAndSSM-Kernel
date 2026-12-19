@@ -275,3 +275,23 @@ Shared Exynos 990 kernel for HyOS990 and ShitStockModOrSomething (see README.md)
 - So clocks and the SysMMU clocking are ruled out. With `bgtest` (background colour only, no memory read) also not
   reaching the panel, the problem is in the DECON -> DSC -> DSIM -> panel configuration. Next: compare the DECON and
   DSIM registers of a working 4.19 frame with the 6.18 state, block by block (`decon_reg_init`/`dsim_reg_init`).
+
+## 18/12/2026 — DECON/DSIM comparison with the working 4.19
+
+- 4.19 reference (`docs/data/decon-dsim-419-y2slte-20261218.txt`, HyOS990 module `hyos_dispregs2`, screen on, after
+  `decon_hiber_block_exit`): DECON0 0x0000-0x0400, blender 0x1000-0x1200, DSC0/DSC1, the shadows (0x7000, 0x8000,
+  0xb000, 0xc000), DSIM0 0x000-0x300, DCPHY 0x000-0x800, IDMA0 and DPP0. The shadows read as after a reset (no frame
+  since the hibernation exit), so only the main registers are a valid reference.
+- 6.18 (`dispboot` snapshot before touching anything, then compare after the attempt;
+  `docs/data/decon-dsim-618-cmp1-20261218.txt`): the main DECON and DSC registers equal 4.19 apart from what dispboot
+  writes and the loader's window 5; DSIM equal apart from `DSIM_LINK_STATUS1` = 0x04000000 already before dispboot
+  (bit 26 CMD_MODE_STATUS active, transfer count 0: stuck in a command mode transfer the loader cut) and the RXFIFO
+  pop at 0x60.
+- `disp_ss` 0x19021008 (`DISP_DPU_MIPI_PHY_CON`) is 0x1 on both kernels (D-PHY reset released). Offsets 0x0 and 0x4
+  of `disp_ss` answer SLVERR (a read panicked the 4.19 kernel); only 0x8 may be read.
+- Test fr1 (`docs/data/decon-dsim-618-fr1-20261218.txt`): `DSIM_SWRST.FUNCRST` (the CAL `dsim_reg_function_reset`,
+  state machine only, SFRs kept) takes the DSIM back to idle (link1 0x04000000 -> 0), but once the DECON starts the
+  DSIM goes active again and no frame completes (frame counter 0, DECON OUTFIFO empty), also with the background-only
+  bgtest. The DECON produces no pixels: its internal state (FIFOs, SRAM, DSC) is probably stuck like the DSIM was.
+- Next: a DECON software reset followed by the CAL `decon_reg_init` sequence (or a replay of the main registers), or
+  making the loader stop the DECON at a frame boundary instead of mid-frame.
