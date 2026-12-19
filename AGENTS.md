@@ -372,3 +372,24 @@ Shared Exynos 990 kernel for HyOS990 and ShitStockModOrSomething (see README.md)
 - Next for the panel: power rails and reset (the 6.18 kernel has no S2MPS19 PMIC driver yet), the full init
   sequence from cold, DSC PPS, brightness (the S6E3HAB dims through gamma/AOR/ELVSS tables, the MCD dimming
   code), DSI reads (panel id), AOD.
+
+## 19/12/2026 — DSI reads, and brightness from the factory tables on the panel
+
+- **DSI reads** (`hdpu_dsi_read_reply`): the header gets the bus turnaround bit (24), then wait for
+  `DSIM_INTSRC.RX_DATA_DONE` (0x50 bit 18) and parse `DSIM_RXFIFO` (0x60). Run `dsiread`: panel id `81 11 04`,
+  the value 4.19 gives in `/sys/class/lcd/panel/window_type`.
+- **Where the brightness comes from**: 4.19 logs `dim:flash`. The factory writes the gamma, AOR, VINT, ELVSS and IRC
+  values of each single panel in a 1 MiB SPI flash on the panel (Winbond, id `ef 60 14`, Samsung `spi_20`: clock
+  gpm4-0, MOSI gpm5-0, MISO gpm6-0, CS gpm7-0), so the 1,700-line Samsung dimming calculation is not needed. Partitions:
+  60 Hz normal at 0xf0000, 120 Hz at 0xf3000, 60 Hz high speed at 0xf6000. Data 7,392 bytes, 16-bit byte sum
+  (big endian) at +0x26b4, magic 1 after it. Rows go from the brightest level to the dimmest.
+- `panel-samsung-s6e3hab`: an SPI driver (`samsung,s6e3hab-flash`, on `spi-gpio`, so no USI or clock driver) reads the
+  60 Hz partition once (356 ms) with command 0x03 only. **Never write to this flash**: the data is unique to each
+  panel. Without a good checksum no brightness command is sent. Backlight `panel`, 0 to 25500 (Samsung scale without
+  high brightness, 2 to 420 nit); each write sends CA gamma, B1 AOR, 6A DBV, F4 VINT, 92 IRC, B5 ELVSS and F7 0F inside the
+  level 2 key, interpolated between levels as the Samsung code does.
+- Run `bright`: checksum `27bf/27bf`, the same as `gamma_flash` on 4.19; levels 700, 5000, 12800 and 25500 sent without
+  DSI errors. What the panel showed still has to be confirmed by the owner.
+- Open: the first backlight enable runs before the flash is read (-19, ignored), so the bootloader level stays until the
+  first write. Not done: high brightness (up to 800 nit), ACL, panel temperature (25 °C and the "over zero" ELVSS column are
+  fixed), 120 Hz tables, power rails and reset, full init from cold, DSC PPS, AOD.
