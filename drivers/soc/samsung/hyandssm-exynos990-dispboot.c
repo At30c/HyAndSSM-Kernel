@@ -209,6 +209,54 @@ static void __init dpu_compare(void)
 	pr_info("hyandssm cmp: %d words differ from 4.19\n", lines);
 }
 
+/*
+ * decon_reset=1 (default): the DECON internal state (FIFOs, SRAM, DSC) is left mid-frame by the loader
+ * like the DSIM was. Software reset (decon_reg_reset of the CAL: GLOBAL_CONTROL.SRESET), then the main
+ * configuration written back from the working 4.19 values (hyandssm-exynos990-dpuref.h: DECON
+ * 0x0004-0x03fc, blender, DSC0, DSC1), skipping GLOBAL_CONTROL, the interrupt pending and timeout words,
+ * the shadow update request, SECURE_CONTROL and the TE/frame counters.
+ */
+static bool decon_reset = true;
+module_param(decon_reset, bool, 0444);
+
+static bool __init decon_skip(u32 off)
+{
+	switch (off) {
+	case 0x000: case 0x048: case 0x04c: case 0x060: case 0x064: case 0x078:
+		return true;
+	}
+	return off >= 0x2a0 && off < 0x2c0;
+}
+
+static void __init decon_reset_and_restore(void __iomem *decon_full)
+{
+	int b, i, n = 0;
+	unsigned int k;
+
+	writel(readl(decon_full) | BIT(28), decon_full);	/* GLOBAL_CONTROL_SRESET */
+	for (i = 0; i < 2000 && (readl(decon_full) & BIT(28)); i++)
+		udelay(10);
+	pr_info("hyandssm dispboot: decon reset %s after %d us, global 0x%08x\n",
+		readl(decon_full) & BIT(28) ? "NOT done" : "done", i * 10, readl(decon_full));
+	for (b = 0; b < ARRAY_SIZE(hyandssm_dpuref); b++) {
+		const struct hyandssm_dpuref *r = &hyandssm_dpuref[b];
+
+		if (r->base != DECON0_BASE || r->start >= 0x7000)
+			continue;
+		for (k = 0; k < r->n; k++) {
+			u32 off = r->start + k * 4;
+
+			if (decon_skip(off))
+				continue;
+			writel(r->val[k], decon_full + off);
+			n++;
+		}
+	}
+	/* GLOBAL_CONTROL after the reset: command mode (OPERATION_MODE_CMD_F), as decon_reg_set_operation_mode. */
+	writel(readl(decon_full) | BIT(8), decon_full);
+	pr_info("hyandssm dispboot: decon configuration restored (%d words)\n", n);
+}
+
 static int __init hyandssm_dispboot(void)
 {
 	void __iomem *dma, *dpp, *decon, *fb, *dsim, *phy;
@@ -264,6 +312,15 @@ static int __init hyandssm_dispboot(void)
 		iounmap(phy);
 	}
 
+
+	if (decon_reset) {
+		void __iomem *df = ioremap(DECON0_BASE, 0x6000);
+
+		if (df) {
+			decon_reset_and_restore(df);
+			iounmap(df);
+		}
+	}
 
 	/*
 	 * The DSIM arrives stuck in command mode (DSIM_LINK_STATUS1 bit 26 set, transfer count 0): the
