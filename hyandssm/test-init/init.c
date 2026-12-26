@@ -6,6 +6,9 @@
  * kernel reached userspace: it writes a few lines to the kernel log (which the ramoops console
  * keeps across the reset), waits so the log settles, and restarts. The ShitBootloader loader
  * kernel then saves the ramoops console to /cache/shitbootloader/logs.
+ *
+ * When the initramfs also carries /bin/busybox and /usbshell.sh (hyandssm/build.sh, the default
+ * since 26/12/2026), it starts that script instead: a USB serial shell for live inspection.
  */
 #include "nolibc.h"
 
@@ -136,6 +139,37 @@ int main(void)
 	say("chosen initrd-end ", dt_hex("/proc/device-tree/chosen/linux,initrd-end", buf));
 	say("loader ramdisk marker ", access("/from_loader_ramdisk", F_OK) ? "missing" : "present");
 	say_klog_matches();
+
+	/*
+	 * USB shell mode (the initramfs carries busybox and usbshell.sh): the script puts a serial
+	 * gadget with a shell on the DWC3 controller and owns the session limits; this PID 1 only
+	 * waits for it and restarts the phone when it ends.
+	 */
+	if (!access("/usbshell.sh", F_OK) && !access("/bin/busybox", X_OK)) {
+		char *const argv[] = { "/bin/busybox", "sh", "/usbshell.sh", NULL };
+		char *const envp[] = { "PATH=/bin:/sbin", "HOME=/", "TERM=vt100", NULL };
+		pid_t pid;
+		int status;
+
+		say("USB shell mode: starting /usbshell.sh", "");
+		pid = fork();
+		if (pid == 0) {
+			execve(argv[0], argv, envp);
+			say("execve /bin/busybox failed", "");
+			exit(127);
+		}
+		if (pid < 0)
+			say("fork failed", "");
+		else
+			while (waitpid(pid, &status, 0) < 0 && errno == EINTR)
+				;
+		say("usbshell.sh ended: restart", "");
+		my_syscall0(__NR_sync);
+		reboot(LINUX_REBOOT_CMD_RESTART);
+		for (;;)
+			sleep(60);
+	}
+
 	say("restarting in a few seconds", "");
 
 	/* Display test: four brightness levels (about 3, 15, 183 and 420 nit), then blank and unblank. */

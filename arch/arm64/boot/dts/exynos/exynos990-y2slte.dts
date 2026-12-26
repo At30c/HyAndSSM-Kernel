@@ -39,6 +39,15 @@
 		};
 	};
 
+	/*
+	 * No PMIC driver yet (S2MPS19): the USB rails stay as the loader left them, as the other
+	 * Exynos 990 boards do upstream (exynos990-r8s.dts, x1s-common.dtsi).
+	 */
+	reg_dummy: regulator-0 {
+		compatible = "regulator-fixed";
+		regulator-name = "dummy_reg";
+	};
+
 	memory@80000000 {
 		device_type = "memory";
 		reg = <0x0 0x80000000 0x0 0x3ab00000>,
@@ -322,11 +331,13 @@
 };
 
 /*
- * First boot stage: the hardware watchdog stays as the loader left it, so a hang still resets
- * the device (the Samsung driver would stop it at probe).
+ * The loader kernel leaves the cluster 0 watchdog running (every 6.18 hang ended in CL0_WDTRESET).
+ * With s3c2410_wdt.tmr_atboot=1 (command line) the driver keeps it running and marks it
+ * WDOG_HW_RUNNING, so the watchdog core feeds it while this kernel lives: a USB shell session can
+ * last longer than the loader's 30 s, and a hang still resets the device. Cluster 2 stays off.
  */
 &watchdog_cl0 {
-	status = "disabled";
+	status = "okay";
 };
 
 &watchdog_cl2 {
@@ -341,3 +352,22 @@
  */
 &cpu6 { reg = <0x100>; };
 &cpu7 { reg = <0x101>; };
+
+/*
+ * USB (DWC3 and the USB 2.0 part of the DRD PHY, upstream drivers): device mode only, so no
+ * Type-C or VBUS handling is needed; the test /init puts a configfs serial gadget on it.
+ */
+&usbdrd {
+	status = "okay";
+	vdd10-supply = <&reg_dummy>;
+	vdd33-supply = <&reg_dummy>;
+};
+
+&usbdrd_dwc3 {
+	dr_mode = "peripheral";
+	maximum-speed = "high-speed";
+};
+
+&usbdrd_phy {
+	status = "okay";
+};

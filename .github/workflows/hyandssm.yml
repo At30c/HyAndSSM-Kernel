@@ -1,0 +1,105 @@
+name: hyandssm
+
+# The HyAndSSM test stage (hyandssm/build.sh): Image, the device DTB, the test /init and its initramfs,
+# for a one-shot ShitBootloader test boot, on every push to exynos990-6.18 (workflow_dispatch needs the
+# file on the default branch, which only holds the docs). Builds of the owner's projects run on GitHub
+# Actions since 25/12/2026, not on the PC.
+on:
+  push:
+    branches: [exynos990-6.18]
+  workflow_dispatch:
+    inputs:
+      device:
+        description: "device (arch/arm64/boot/dts/exynos/exynos990-<device>.dts)"
+        default: y2slte
+      usb_shell:
+        description: "USB serial shell in the initramfs (busybox + usbshell.sh)"
+        type: boolean
+        default: true
+
+concurrency:
+  group: hyandssm-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CLANG_VERSION: r596125
+  CLANG_COMMIT: 4a7d0a5e443c27d8f68fbd46abfab464e1355a69
+  CLANG_TREE_DIGEST: 5e17f3d0fdf0a5c4a17d5c5388d2e7a6c07ed8a5c301d8ebf5df15d0577f6a62
+  DEVICE: ${{ github.event.inputs.device || 'y2slte' }}
+  CCACHE_DIR: ${{ github.workspace }}/.ccache
+  CCACHE_MAXSIZE: 2G
+  CCACHE_COMPRESS: "1"
+  CCACHE_BASEDIR: ${{ github.workspace }}/src
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          path: src
+          fetch-depth: 1
+
+      - name: Host packages
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q bc bison flex cpio lz4 libssl-dev libelf-dev ccache file
+
+      # Same cache key as build.yml, so both workflows share the downloaded clang.
+      - name: Restore clang
+        id: clang
+        uses: actions/cache@v4
+        with:
+          path: clang
+          key: clang-${{ env.CLANG_VERSION }}-${{ env.CLANG_COMMIT }}
+
+      - name: Download clang
+        if: steps.clang.outputs.cache-hit != 'true'
+        run: |
+          url="https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/$CLANG_COMMIT/clang-$CLANG_VERSION.tar.gz"
+          curl -sfL --retry 5 "$url" -o clang.tar.gz
+          mkdir clang && tar -xzf clang.tar.gz -C clang && rm clang.tar.gz
+          digest=$(cd clang && { find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum
+                   find . -type l -printf '%P -> %l\n' | LC_ALL=C sort; } | sha256sum | cut -c1-64)
+          echo "clang tree digest: $digest"
+          [ "$digest" = "$CLANG_TREE_DIGEST" ] || { echo "clang tree digest mismatch"; exit 1; }
+
+      - name: Restore ccache
+        uses: actions/cache/restore@v4
+        with:
+          path: .ccache
+          key: ccache-${{ env.CLANG_VERSION }}-hyandssm-${{ github.run_id }}
+          restore-keys: |
+            ccache-${{ env.CLANG_VERSION }}-hyandssm-
+
+      - name: Build
+        run: |
+          args=(--clang "$GITHUB_WORKSPACE/clang" --device "$DEVICE" --out "$GITHUB_WORKSPACE/hyandssm-out")
+          [ "${{ github.event.inputs.usb_shell }}" = false ] && args+=(--no-usb-shell)
+          ccache -z
+          src/hyandssm/build.sh "${args[@]}"
+          ccache -s
+
+      - name: Save ccache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .ccache
+          key: ccache-${{ env.CLANG_VERSION }}-hyandssm-${{ github.run_id }}
+
+      - name: Collect
+        run: |
+          mkdir dist
+          o=hyandssm-out
+          cp "$o/Image" "$o/$DEVICE.dtb" "$o/initramfs.cpio" "$o/init" "$o/SHA256SUMS" dist/
+          cp "$o/.config" dist/config.txt
+          (cd src && git log -1 --format='%H %s') > dist/commit.txt
+          ls -la dist
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: hyandssm-${{ env.DEVICE }}-${{ github.sha }}
+          path: dist
