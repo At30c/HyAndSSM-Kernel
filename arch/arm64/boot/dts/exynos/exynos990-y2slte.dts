@@ -276,6 +276,67 @@
 		};
 	};
 
+	/*
+	 * S2DOS05, the display and touch power IC (Samsung tree: hsi2c4 at 0x10590000, gpp1-0 SCL and
+	 * gpp1-1 SDA, address 0x60). The Exynos 990 HSI2C (USI) has no upstream driver yet, so the pins
+	 * are driven by i2c-gpio. Only the touch supplies are described: the panel rails (buck, ldo1,
+	 * ldo4, elvss) have no node, so the regulator core leaves them as the bootloader set them.
+	 */
+	i2c-s2dos05 {
+		compatible = "i2c-gpio";
+		sda-gpios = <&gpp1 1 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
+		scl-gpios = <&gpp1 0 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
+		i2c-gpio,delay-us = <2>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		pmic@60 {
+			compatible = "samsung,s2dos05";
+			reg = <0x60>;
+
+			regulators {
+				tsp_io: ldo2 {
+					regulator-name = "tsp_io";
+					regulator-min-microvolt = <1800000>;
+					regulator-max-microvolt = <1800000>;
+					regulator-boot-on;
+				};
+
+				tsp_avdd: ldo3 {
+					regulator-name = "tsp_avdd";
+					regulator-min-microvolt = <3000000>;
+					regulator-max-microvolt = <3000000>;
+					regulator-boot-on;
+				};
+			};
+		};
+	};
+
+	/*
+	 * Touch controller, "Y79A" in Samsung's sec_ts (firmware tsp_sec/y79a_y2.bin; Samsung tree: hsi2c
+	 * at 0x108d0000, gpp5-6 SCL and gpp5-7 SDA, address 0x48, interrupt gpa1-0 level low), also
+	 * through i2c-gpio.
+	 */
+	i2c-touch {
+		compatible = "i2c-gpio";
+		sda-gpios = <&gpp5 7 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
+		scl-gpios = <&gpp5 6 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
+		i2c-gpio,delay-us = <2>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		touchscreen@48 {
+			compatible = "samsung,s6sy79a";
+			reg = <0x48>;
+			interrupt-parent = <&gpa1>;
+			interrupts = <0 IRQ_TYPE_LEVEL_LOW>;
+			pinctrl-0 = <&touch_irq>;
+			pinctrl-names = "default";
+			vdd-supply = <&tsp_io>;
+			avdd-supply = <&tsp_avdd>;
+		};
+	};
+
 	gpio-keys {
 		compatible = "gpio-keys";
 
@@ -324,6 +385,14 @@
 
 	key_volup: key-volup-pins {
 		samsung,pins = "gpa0-3";
+		samsung,pin-function = <EXYNOS_PIN_FUNC_EINT>;
+		samsung,pin-pud = <EXYNOS_PIN_PULL_NONE>;
+		samsung,pin-drv = <EXYNOS5420_PIN_DRV_LV1>;
+	};
+
+	/* The Samsung tree's attn-irq state. */
+	touch_irq: touch-irq-pins {
+		samsung,pins = "gpa1-0";
 		samsung,pin-function = <EXYNOS_PIN_FUNC_EINT>;
 		samsung,pin-pud = <EXYNOS_PIN_PULL_NONE>;
 		samsung,pin-drv = <EXYNOS5420_PIN_DRV_LV1>;

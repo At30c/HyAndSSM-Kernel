@@ -84,7 +84,7 @@
 #define S6SY761_APP_FLASH		0x3
 #define S6SY761_APP_SLEEP		0x4
 
-#define S6SY761_EVENT_SIZE		8
+#define S6SY761_EVENT_SIZE_MAX		16
 #define S6SY761_EVENT_COUNT		32
 #define S6SY761_DEVID_SIZE		3
 #define S6SY761_PANEL_ID_SIZE		11
@@ -98,13 +98,48 @@ enum s6sy761_regulators {
 	S6SY761_REGULATOR_AVDD,
 };
 
+/*
+ * What differs between the controllers of this family.
+ * @event_size: bytes per event
+ * @left_events_mask: byte 7 bits that count the events still in the stack
+ * @devid_cmd: device id command
+ * @sw_reset_cmd: software reset command (0: none), used when the supplies were already on and the
+ *	controller sent no boot event
+ */
+struct s6sy761_variant {
+	u8 event_size;
+	u8 left_events_mask;
+	u8 devid_cmd;
+	u8 sw_reset_cmd;
+};
+
+static const struct s6sy761_variant s6sy761_variant = {
+	.event_size = 8,
+	.left_events_mask = S6SY761_MASK_LEFT_EVENTS,
+	.devid_cmd = S6SY761_DEVICE_ID,
+};
+
+/*
+ * The controller of the Galaxy S20 series, "Y79A" in Samsung's sec_ts driver (Samsung
+ * Electronics, GPL-2.0): the same commands and coordinate layout in the first 8 bytes, but
+ * 16-byte events with a 5-bit left event count, the device id at 0x22 and a software reset
+ * at 0x12.
+ */
+static const struct s6sy761_variant s6sy79a_variant = {
+	.event_size = 16,
+	.left_events_mask = 0x1f,
+	.devid_cmd = 0x22,
+	.sw_reset_cmd = 0x12,
+};
+
 struct s6sy761_data {
 	struct i2c_client *client;
+	const struct s6sy761_variant *var;
 	struct regulator_bulk_data regulators[2];
 	struct input_dev *input;
 	struct touchscreen_properties prop;
 
-	u8 data[S6SY761_EVENT_SIZE * S6SY761_EVENT_COUNT];
+	u8 data[S6SY761_EVENT_SIZE_MAX * S6SY761_EVENT_COUNT];
 
 	u16 devid;
 	u8 tx_channel;
@@ -126,8 +161,8 @@ static int s6sy761_read_events(struct s6sy761_data *sdata, u16 n_events)
 		{
 			.addr	= sdata->client->addr,
 			.flags	= I2C_M_RD,
-			.len	= (n_events * S6SY761_EVENT_SIZE),
-			.buf	= sdata->data + S6SY761_EVENT_SIZE,
+			.len	= (n_events * sdata->var->event_size),
+			.buf	= sdata->data + sdata->var->event_size,
 		},
 	};
 	int ret;
@@ -199,7 +234,7 @@ static void s6sy761_handle_events(struct s6sy761_data *sdata, u8 n_events)
 	int i;
 
 	for (i = 0; i < n_events; i++) {
-		u8 *event = &sdata->data[i * S6SY761_EVENT_SIZE];
+		u8 *event = &sdata->data[i * sdata->var->event_size];
 		u8 event_id = event[0] & S6SY761_MASK_EID;
 
 		if (!event[0])
@@ -228,7 +263,7 @@ static irqreturn_t s6sy761_irq_handler(int irq, void *dev)
 
 	ret = i2c_smbus_read_i2c_block_data(sdata->client,
 					    S6SY761_READ_ONE_EVENT,
-					    S6SY761_EVENT_SIZE,
+					    sdata->var->event_size,
 					    sdata->data);
 	if (ret < 0) {
 		dev_err(&sdata->client->dev, "failed to read events\n");
@@ -238,7 +273,7 @@ static irqreturn_t s6sy761_irq_handler(int irq, void *dev)
 	if (!sdata->data[0])
 		return IRQ_HANDLED;
 
-	n_events = sdata->data[7] & S6SY761_MASK_LEFT_EVENTS;
+	n_events = sdata->data[7] & sdata->var->left_events_mask;
 	if (unlikely(n_events > S6SY761_EVENT_COUNT - 1))
 		return IRQ_HANDLED;
 
@@ -288,23 +323,16 @@ static struct attribute *s6sy761_sysfs_attrs[] = {
 };
 ATTRIBUTE_GROUPS(s6sy761_sysfs);
 
-static int s6sy761_power_on(struct s6sy761_data *sdata)
+/* Reads one event: 0 when it is the boot complete information event. */
+static int s6sy761_boot_event(struct s6sy761_data *sdata)
 {
-	u8 buffer[S6SY761_EVENT_SIZE];
+	u8 buffer[S6SY761_EVENT_SIZE_MAX];
 	u8 event;
 	int ret;
 
-	ret = regulator_bulk_enable(ARRAY_SIZE(sdata->regulators),
-				    sdata->regulators);
-	if (ret)
-		return ret;
-
-	msleep(140);
-
-	/* double check whether the touch is functional */
 	ret = i2c_smbus_read_i2c_block_data(sdata->client,
 					    S6SY761_READ_ONE_EVENT,
-					    S6SY761_EVENT_SIZE,
+					    sdata->var->event_size,
 					    buffer);
 	if (ret < 0)
 		return ret;
@@ -316,6 +344,45 @@ static int s6sy761_power_on(struct s6sy761_data *sdata)
 	    buffer[1] != S6SY761_INFO_BOOT_COMPLETE) {
 		return -ENODEV;
 	}
+
+	return 0;
+}
+
+static int s6sy761_power_on(struct s6sy761_data *sdata)
+{
+	int ret, i;
+
+	ret = regulator_bulk_enable(ARRAY_SIZE(sdata->regulators),
+				    sdata->regulators);
+	if (ret)
+		return ret;
+
+	msleep(140);
+
+	/* double check whether the touch is functional */
+	ret = s6sy761_boot_event(sdata);
+	if (ret && sdata->var->sw_reset_cmd) {
+		/*
+		 * Supplies left on by the bootloader: no fresh boot, so no boot event. Restart the
+		 * controller and wait up to 2 s for it, as Samsung's sec_ts_sw_reset does.
+		 */
+		dev_info(&sdata->client->dev,
+			 "no boot event (%d), software reset\n", ret);
+		ret = i2c_smbus_write_byte(sdata->client,
+					   sdata->var->sw_reset_cmd);
+		if (ret)
+			return ret;
+
+		msleep(300);
+		for (i = 0; i < 100; i++) {
+			ret = s6sy761_boot_event(sdata);
+			if (!ret)
+				break;
+			msleep(20);
+		}
+	}
+	if (ret)
+		return ret;
 
 	ret = i2c_smbus_read_byte_data(sdata->client, S6SY761_BOOT_STATUS);
 	if (ret < 0)
@@ -346,7 +413,7 @@ static int s6sy761_hw_init(struct s6sy761_data *sdata,
 		return ret;
 
 	ret = i2c_smbus_read_i2c_block_data(sdata->client,
-					    S6SY761_DEVICE_ID,
+					    sdata->var->devid_cmd,
 					    S6SY761_DEVID_SIZE,
 					    buffer);
 	if (ret < 0)
@@ -373,6 +440,9 @@ static int s6sy761_hw_init(struct s6sy761_data *sdata,
 		return ret;
 	else if (ret != S6SY761_FW_OK)
 		return -ENODEV;
+
+	dev_info(&sdata->client->dev, "device id %#x, %ux%u, %u tx channels\n",
+		 sdata->devid, *max_x, *max_y, sdata->tx_channel);
 
 	return 0;
 }
@@ -403,6 +473,9 @@ static int s6sy761_probe(struct i2c_client *client)
 
 	i2c_set_clientdata(client, sdata);
 	sdata->client = client;
+	sdata->var = i2c_get_match_data(client);
+	if (!sdata->var)
+		sdata->var = &s6sy761_variant;
 
 	sdata->regulators[S6SY761_REGULATOR_VDD].supply = "vdd";
 	sdata->regulators[S6SY761_REGULATOR_AVDD].supply = "avdd";
@@ -513,14 +586,16 @@ static const struct dev_pm_ops s6sy761_pm_ops = {
 
 #ifdef CONFIG_OF
 static const struct of_device_id s6sy761_of_match[] = {
-	{ .compatible = "samsung,s6sy761", },
+	{ .compatible = "samsung,s6sy761", .data = &s6sy761_variant },
+	{ .compatible = "samsung,s6sy79a", .data = &s6sy79a_variant },
 	{ },
 };
 MODULE_DEVICE_TABLE(of, s6sy761_of_match);
 #endif
 
 static const struct i2c_device_id s6sy761_id[] = {
-	{ "s6sy761" },
+	{ "s6sy761", (kernel_ulong_t)&s6sy761_variant },
+	{ "s6sy79a", (kernel_ulong_t)&s6sy79a_variant },
 	{ }
 };
 MODULE_DEVICE_TABLE(i2c, s6sy761_id);
