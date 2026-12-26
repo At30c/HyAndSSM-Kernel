@@ -39,6 +39,47 @@ if [ -z "$UDC" ]; then
 fi
 
 G=/sys/kernel/config/usb_gadget/hyandssm
+
+# adb over FunctionFS, when the initramfs carries Android's adbd (the overlay made by
+# hyandssm/tools/adbd_bundle.sh, appended to this initramfs): a second function next to the serial
+# shell, which stays as the way in when adbd does not come up. There is no Android init or property
+# service: bionic reads the properties from a single-file property area (/dev/__properties__, made
+# by hyandssm/tools/prop_area.c: ro.secure=0, ro.adb.secure=0, ...), so adbd keeps root and asks
+# for no key. Runs in the gadget directory, before the UDC is bound: FunctionFS needs adbd to write
+# its descriptors first.
+start_adbd() {
+	# Windows reads the MS OS descriptors of a VID/PID/bcdDevice it has not seen; with them it binds
+	# WinUSB to the adb interface by itself (adbd sends the WINUSB compatible ID and the Android
+	# interface GUID), and adb.exe finds the device without a driver install.
+	echo 0x0618 > bcdDevice
+	echo 1 > os_desc/use
+	echo 0x1 > os_desc/b_vendor_code
+	echo MSFT100 > os_desc/qw_sign
+	ln -s $G/configs/c.1 os_desc/c.1
+	mkdir -p functions/ffs.adb
+	ln -s functions/ffs.adb configs/c.1/
+	mkdir -p /dev/usb-ffs/adb /dev/pts /data/local/tmp
+	mount -t functionfs -o uid=2000,gid=2000 adb /dev/usb-ffs/adb || log "functionfs mount failed"
+	mount -t devpts -o mode=0620,ptmxmode=0666 devpts /dev/pts
+	cp /etc/adbd/properties /dev/__properties__ && chmod 0644 /dev/__properties__
+	(
+		cd /
+		HOME=/data/local/tmp PATH=/bin:/sbin:/system/bin /system/bin/adbd > /tmp/adbd.log 2>&1
+		log "adbd exited ($?): $(tail -n 3 /tmp/adbd.log | tr '\n' ' ')"
+	) &
+	i=0
+	while [ ! -e /dev/usb-ffs/adb/ep1 ] && [ $i -lt 10 ]; do sleep 1; i=$((i + 1)); done
+	if [ -e /dev/usb-ffs/adb/ep1 ]; then
+		log "adbd wrote its FunctionFS descriptors"
+		return
+	fi
+	log "adbd did not open FunctionFS in 10 s: serial shell only"
+	killall adbd 2>/dev/null
+	rm -f configs/c.1/ffs.adb os_desc/c.1
+	echo 0 > os_desc/use
+	umount /dev/usb-ffs/adb
+}
+
 mkdir -p $G
 cd $G || exit 1
 echo 0x1d6b > idVendor    # Linux Foundation
@@ -53,6 +94,7 @@ echo "serial shell" > configs/c.1/strings/0x409/configuration
 echo 120 > configs/c.1/MaxPower
 mkdir -p functions/acm.usb0
 ln -s functions/acm.usb0 configs/c.1/
+if [ -x /system/bin/adbd ]; then start_adbd; fi
 if echo "$UDC" > UDC; then log "gadget bound to $UDC"; else log "binding the gadget to $UDC failed"; fi
 cd /
 
