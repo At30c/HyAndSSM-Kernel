@@ -462,3 +462,14 @@ Shared Exynos 990 kernel for HyOS990 and ShitStockModOrSomething (see README.md)
   so the cable (the S20+ one is USB 2) cannot carry SuperSpeed. The owner will get a USB 3 cable; until then a run can
   only show that the PIPE3 PHY starts and its PLL locks (the CDR lock needs a SuperSpeed partner) and that the gadget
   falls back to high speed.
+- Test usb2 (26/12/2026, y2slte, the USB 2 cable; owner's request): the PIPE3 PHY started with the kernel: orientation
+  GPIO read 1 (flipped), no PLL or CDR lock timeout (the CDR check passes without a SuperSpeed partner: in PLL mode it
+  locks to the reference), and the gadget connected at once at high speed (the host saw no SuperSpeed lines, so the
+  40 s fallback was not needed). USB 2 kept working with the PIPE3 PHY on.
+- The run ended in a panic caused by the probing, not by the driver: `devmem` reads of the PHY blocks after init
+  (their APB clocks are gated by then; the PHY control region returned the same 0x03010241 at three offsets) and the
+  read of PMA 0x02e0 hung the HSI0 bus, so the next DWC3 access aborted (synchronous external abort, panic, the loader
+  saved the console and started HyOS990). Do not read the PHY, PMA or PCS with devmem after init. Commit `143a6f65b`
+  (`[skip ci]`, not built yet) logs the PLL (CMN_REG01C0) and CDR (TRSV_REG03C3/07C3) registers during init instead,
+  while the clocks are on. Log: `docs/data/usb-618-usb2-20261226.txt`.
+- Next: a USB 3 cable (the owner is getting one), a build of `143a6f65b`, and a run in each cable orientation.
