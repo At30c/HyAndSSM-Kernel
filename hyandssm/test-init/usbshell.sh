@@ -5,6 +5,9 @@
 # busybox shell on it, so the 6.18 kernel can be inspected live from the PC (dmesg, sysfs,
 # registers with devmem) instead of one ramoops log per reboot.
 #
+# The gadget is bound at SuperSpeed first and again at high speed when no host configures it in
+# 40 s (a USB 2 cable or port, or a SuperSpeed link that does not train).
+#
 # The phone's power button is worn, so the session can never keep the 6.18 kernel up by itself:
 #   - no USB host enumerates the gadget within 120 s: reboot;
 #   - a session lasts 30 min; `touch /tmp/keep` in the shell adds 10 min each time it is checked.
@@ -58,12 +61,20 @@ cd /
 	t=0
 	while [ "$(cat /sys/class/udc/$UDC/state 2>/dev/null)" != configured ]; do
 		sleep 2; t=$((t + 2))
+		# SuperSpeed first; not configured in 40 s (a USB 2 cable or port, or a PIPE3 link that
+		# does not train): bind again at high speed.
+		if [ $t -eq 40 ] && [ -e $G/max_speed ] && [ "$(cat $G/max_speed)" != high-speed ]; then
+			log "not configured in 40 s at $(cat $G/max_speed): binding again at high speed"
+			echo "" > $G/UDC
+			echo high-speed > $G/max_speed
+			echo "$UDC" > $G/UDC || log "binding the gadget to $UDC failed"
+		fi
 		if [ $t -ge 120 ]; then
 			log "no USB host in 120 s (state: $(cat /sys/class/udc/$UDC/state 2>/dev/null)): reboot"
 			sync; reboot -f
 		fi
 	done
-	log "USB configured by the host after ${t} s"
+	log "USB configured by the host after ${t} s at $(cat /sys/class/udc/$UDC/current_speed 2>/dev/null)"
 	sleep 1800
 	while [ -e /tmp/keep ]; do rm -f /tmp/keep; log "session extended by 10 min"; sleep 600; done
 	log "session time over: reboot"

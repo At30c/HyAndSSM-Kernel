@@ -62,6 +62,13 @@ properties:
   phy-names:
     const: hs
 
+  orientation-gpios:
+    maxItems: 1
+    description:
+      Type-C CC direction input (low: normal, high: flipped), for a PHY whose
+      Type-C controller has no driver acting as an orientation switch. Read when
+      the SuperSpeed PHY starts.
+
   port:
     $ref: /schemas/graph.yaml#/properties/port
     description:
@@ -215,12 +222,41 @@ allOf:
       properties:
         compatible:
           contains:
+            const: samsung,exynos990-usbdrd-phy
+    then:
+      properties:
+        clocks:
+          items:
+            - description: Gate of main PHY clock
+            - description: PHY reference clock
+            - description: Gate of the USBDP PHY SCL APB clock
+            - description: Gate of the USB PCS APB clock
+
+        clock-names:
+          items:
+            - const: phy
+            - const: ref
+            - const: scl_pclk
+            - const: pcs_pclk
+
+        reg:
+          minItems: 3
+
+        reg-names:
+          minItems: 3
+
+      required:
+        - reg-names
+
+  - if:
+      properties:
+        compatible:
+          contains:
             enum:
               - samsung,exynos5250-usbdrd-phy
               - samsung,exynos5420-usbdrd-phy
               - samsung,exynos7870-usbdrd-phy
               - samsung,exynos850-usbdrd-phy
-              - samsung,exynos990-usbdrd-phy
     then:
       properties:
         clocks:

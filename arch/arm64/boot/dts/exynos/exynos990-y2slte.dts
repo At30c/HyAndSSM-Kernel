@@ -354,8 +354,11 @@
 &cpu7 { reg = <0x101>; };
 
 /*
- * USB (DWC3 and the USB 2.0 part of the DRD PHY, upstream drivers): device mode only, so no
- * Type-C or VBUS handling is needed; the test /init puts a configfs serial gadget on it.
+ * USB (DWC3 and the DRD PHY, upstream drivers): device mode only, so no Type-C or VBUS handling is
+ * needed; the test /init puts a configfs serial gadget on it. SuperSpeed (Gen1, as the Samsung
+ * kernel forces) goes through the USBDP combo PHY; the cable orientation comes from gpm26-0, the
+ * CC direction output of the MAX77705 ("phy,gpio_phy_port" in the Samsung device tree), read when
+ * the PHY starts.
  */
 &usbdrd {
 	status = "okay";
@@ -365,9 +368,11 @@
 
 &usbdrd_dwc3 {
 	dr_mode = "peripheral";
-	maximum-speed = "high-speed";
+	maximum-speed = "super-speed";
+	snps,dis_u3_susphy_quirk;
 };
 
 &usbdrd_phy {
 	status = "okay";
+	orientation-gpios = <&gpm26 0 GPIO_ACTIVE_HIGH>;
 };
