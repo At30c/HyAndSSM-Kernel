@@ -54,7 +54,7 @@ echo "== initramfs"
 if $USB_SHELL; then
 	if [[ -z $BUSYBOX ]]; then
 		deb=$OBJ/busybox-static.deb
-		if ! echo "$BUSYBOX_DEB_SHA256  $deb" | sha256sum -c --quiet - 2>/dev/null; then
+		if [[ ! -f $deb ]] || ! echo "$BUSYBOX_DEB_SHA256  $deb" | sha256sum -c --quiet - >/dev/null 2>&1; then
 			curl -sfL --retry 5 -o "$deb" "$BUSYBOX_DEB_URL"
 			echo "$BUSYBOX_DEB_SHA256  $deb" | sha256sum -c --quiet - || { echo "busybox-static: SHA-256 mismatch" >&2; exit 1; }
 		fi

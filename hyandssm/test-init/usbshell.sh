@@ -73,6 +73,9 @@ cd /
 # The shell on the serial gadget, started again whenever it exits.
 while :; do
 	if [ ! -c /dev/ttyGS0 ]; then sleep 1; continue; fi
-	setsid sh -c 'exec sh -i < /dev/ttyGS0 > /dev/ttyGS0 2>&1'
+	# A wide terminal: the shell's line editor wraps the echo of a long command at 80 columns,
+	# which usbshell.ps1 could not drop from the output.
+	# The tty is opened after setsid, so it becomes the shell's controlling terminal.
+	setsid sh -c 'exec < /dev/ttyGS0 > /dev/ttyGS0 2>&1; stty cols 4000 rows 100; exec sh -i'
 	sleep 1
 done
