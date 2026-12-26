@@ -79,7 +79,7 @@ jobs:
           args=(--clang "$GITHUB_WORKSPACE/clang" --device "$DEVICE" --out "$GITHUB_WORKSPACE/hyandssm-out")
           [ "${{ github.event.inputs.usb_shell }}" = false ] && args+=(--no-usb-shell)
           ccache -z
-          src/hyandssm/build.sh "${args[@]}"
+          bash src/hyandssm/build.sh "${args[@]}"
           ccache -s
 
       - name: Save ccache
