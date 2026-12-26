@@ -473,3 +473,36 @@ Shared Exynos 990 kernel for HyOS990 and ShitStockModOrSomething (see README.md)
   (`[skip ci]`, not built yet) logs the PLL (CMN_REG01C0) and CDR (TRSV_REG03C3/07C3) registers during init instead,
   while the clocks are on. Log: `docs/data/usb-618-usb2-20261226.txt`.
 - Next: a USB 3 cable (the owner is getting one), a build of `143a6f65b`, and a run in each cable orientation.
+
+## 26/12/2026 — adb over FunctionFS on the 6.18 test /init (test usb3: works)
+
+- Reason: the owner asked for adb through FunctionFS, for file transfer and a better shell than the serial one.
+- Branch `exynos990-6.18`, commit `e021f6e82`:
+  - `hyandssm/test-init/usbshell.sh`: when the initramfs has `/system/bin/adbd`, the gadget gets an `ffs.adb` function
+    next to the serial `acm.usb0` (which stays as the way in); FunctionFS is mounted at `/dev/usb-ffs/adb`, devpts at
+    `/dev/pts`, the property area is copied to `/dev/__properties__`, adbd starts before the UDC is bound (FunctionFS
+    needs its descriptors first; without them in 10 s, the adb function is removed and the serial shell goes on
+    alone). MS OS descriptors are on and `bcdDevice` is 0x0618: Windows reads them once per VID/PID/bcdDevice, and with
+    them binds WinUSB to the adb interface (adbd sends the WINUSB compatible ID and the Android interface GUID).
+  - `hyandssm/tools/adbd_bundle.sh --out DIR`: makes the overlay `adbd.cpio` from a running Android phone through adb
+    and su: adbd of the com.android.adbd APEX, the bionic linker and the 16 libraries it loads, resolved on the phone
+    with toybox readelf in the linker's order and checked by SHA-256, in `/system/bin` and `/system/lib64` (the
+    linker's default paths, no linker configuration). Appended to the test initramfs (`cat initramfs.cpio adbd.cpio`;
+    the kernel unpacks both). Nothing from Android goes into the repository or the CI artifacts.
+  - `hyandssm/tools/prop_area.c`: writes a bionic property area in the single-file ("pre-split") layout that bionic
+    maps when `/dev/__properties__` is a regular file (no Android init or property service): `ro.secure=0`,
+    `ro.debuggable=1`, `ro.adb.secure=0`, `service.adb.root=1`, the product names. Checked first on HyOS990 0.4.4: in a
+    private mount namespace with its own /dev (busybox `--make-rprivate`, checked not shared before mounting),
+    bionic's `getprop` read each property and listed them all; the system's properties were untouched.
+- Test usb3 (26/12/2026, y2slte, USB 2 cable, owner's request; image HyOS990
+  `out/diagnostics/kernel-6.18-test/usb3/test_boot_usb3.img`, `7c8e365a…`, ramdisk 13.9 MB in the loader's free range
+  from 0x99800000): **works**. Windows: "ADB Interface" (WinUSB, no driver install) next to COM12; `adb devices -l`:
+  `6.18.39-hyandssm+ device product:hyandssm model:SM_G985F device:y2slte`. `adb shell` as uid 0 (busybox sh), PTY with
+  `-tt`, push 64 MB at 32.2 MB/s and pull at 38.9 MB/s (near the high speed limit), SHA-256 identical; the serial shell
+  answered at the same time. `adb shell 'sync; reboot -f'` went back to HyOS990 (`adb reboot` needs Android's init).
+  The PIPE3 log of `143a6f65b`: PLL `0xc6` (LCPLL lock and AFC done) and CDR `0xf` (all four lock bits), orientation 1.
+  adbd logs to `/tmp/adbd.log`. Log: `docs/data/usb-618-usb3-20261226.txt`.
+- How to use: build the overlay with the phone on HyOS990 (`ADB=/mnt/c/Windows/ADB/adb.exe
+  hyandssm/tools/adbd_bundle.sh --out DIR` from WSL), append it to the CI `initramfs.cpio`, repack the test boot.img
+  (HyOS990 `scripts/bootimg.sh boot-repack`), copy it to `/cache/shitbootloader/test_boot.img`, reboot; then plain
+  `adb -s 6.18.39-hyandssm+ ...`. Remake the overlay when HyOS990 updates adbd.

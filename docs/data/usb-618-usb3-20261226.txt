@@ -1,0 +1,456 @@
+# HyAndSSM 6.18 test usb3 on the y2slte (SM-G985F), 26/12/2026: adb over FunctionFS
+# Kernel exynos990-6.18 e021f6e82 (Actions run 52005521544) + the adbd overlay of hyandssm/tools/adbd_bundle.sh
+# (adbd and 16 libraries from HyOS990 0.4.4, 11,905,024 bytes), test_boot_usb3.img
+# (7c8e365ac47e0e9f225a5b2f915f475368c47556cd29e45b2d74d16ff7c62510, ramdisk 13,893,632 bytes).
+
+## Windows
+Dispositivo Serial USB (COM12)   USB\VID_1D6B&PID_0104&MI_00   (ACM, inbox driver)
+ADB Interface                    USB\VID_1D6B&PID_0104&MI_02   (WinUSB from the MS OS descriptors, no driver install)
+adb devices -l: 6.18.39-hyandssm+ device product:hyandssm model:SM_G985F device:y2slte
+
+## adb shell
+uid=0 gid=0 (ro.secure=0 from the property area); /system/bin/sh = busybox; adb shell -tt: /dev/pts/0
+push 64,000,000 bytes: 32.2 MB/s; pull: 38.9 MB/s (high speed); SHA-256 identical both ways
+serial shell on COM12 answered at the same time
+
+## /tmp/adbd.log (excerpt)
+I adbd    : usb_ffs.cpp:275 opening control endpoint /dev/usb-ffs/adb/ep0
+libc: Using old property service protocol ("ro.property_service.version" is not set)
+I adbd    : adb.cpp:426 authentication not required
+
+## dmesg
+[    0.000000] Booting Linux on physical CPU 0x0000000000 [0x412fd050]
+[    0.000000] Linux version 6.18.39-hyandssm+ (runner@ip-10-0-136-89) (Android (15682573, +pgo, +bolt, +lto, +mlgo, based on r596125) clang version 22.0.2 (https://android.googlesource.com/toolchain/llvm-project de03d430485c884861198b25459851f429cbdbad), LLD 22.0.2 (/mnt/disks/build-disk/src/googleplex-android/llvm-r596125-release/out/llvm-project/llvm de03d430485c884861198b25459851f429cbdbad)) #1 SMP PREEMPT Sat Dec 26 20:42:18 UTC 2026
+[    0.000000] Machine model: Samsung Galaxy S20+ LTE
+[    0.000000] earlycon: hyosram0 at MMIO 0x00000000eb30e000 (options '')
+[    0.000000] printk: legacy bootconsole [hyosram0] enabled
+[    0.000000] printk: debug: skip boot console de-registration.
+[    0.000000] printk: debug: ignoring loglevel setting.
+[    0.000000] OF: reserved mem: 0x00000000f1000000..0x00000000f2193fff (18000 KiB) nomap non-reusable framebuffer@f1000000
+[    0.000000] OF: reserved mem: 0x00000000eb308000..0x00000000eb30ffff (32 KiB) map non-reusable ramoops@eb308000
+[    0.000000] OF: reserved mem: 0x0000000080000000..0x0000000080000fff (4 KiB) nomap non-reusable sec-debug-magic@80000000
+[    0.000000] OF: reserved mem: 0x0000000080001000..0x0000000080001fff (4 KiB) nomap non-reusable kaslr@80001000
+[    0.000000] OF: reserved mem: 0x0000000096000000..0x00000000991fffff (51200 KiB) nomap non-reusable secure-camera@96000000
+[    0.000000] OF: reserved mem: 0x00000000bab00000..0x00000000bfffffff (87040 KiB) nomap non-reusable el3mon-reserve@bab00000
+[    0.000000] OF: reserved mem: 0x00000000c1400000..0x00000000c15fffff (2048 KiB) nomap non-reusable el2-code@c1400000
+[    0.000000] OF: reserved mem: 0x00000000c1800000..0x00000000c1afffff (3072 KiB) nomap non-reusable s2mpu-table@c1800000
+[    0.000000] OF: reserved mem: 0x00000000c3000000..0x00000000c307ffff (512 KiB) nomap non-reusable seclog-mem@c3000000
+[    0.000000] OF: reserved mem: 0x00000000d0000000..0x00000000d3ffffff (65536 KiB) nomap non-reusable cp-rmem-2@d0000000
+[    0.000000] OF: reserved mem: 0x00000000eb310000..0x00000000ec80ffff (21504 KiB) nomap non-reusable log-s2d@eb310000
+[    0.000000] OF: reserved mem: 0x00000000ec810000..0x00000000ed20ffff (10240 KiB) nomap non-reusable log-arrdumppanic@ec810000
+[    0.000000] OF: reserved mem: 0x00000000ed210000..0x00000000ed30ffff (1024 KiB) nomap non-reusable camera-rmem@ed210000
+[    0.000000] OF: reserved mem: 0x00000000ed310000..0x00000000ed311fff (8 KiB) nomap non-reusable teegris-rmem@ed310000
+[    0.000000] OF: reserved mem: 0x00000000f0000000..0x00000000f07fffff (8192 KiB) nomap non-reusable cp-rmem@f0000000
+[    0.000000] OF: reserved mem: 0x00000000f4200000..0x00000000f49fffff (8192 KiB) nomap non-reusable abox-pci-rmem@f4200000
+[    0.000000] OF: reserved mem: 0x00000000f6200000..0x00000000f6200fff (4 KiB) nomap non-reusable cp-msi-rmem@f6200000
+[    0.000000] OF: reserved mem: 0x00000000f7200000..0x00000000f7200fff (4 KiB) nomap non-reusable wifi-msi-rmem@f7200000
+[    0.000000] OF: reserved mem: 0x00000000f7fb0000..0x00000000f7ffffff (320 KiB) nomap non-reusable abox-rdma-compr@f7fb0000
+[    0.000000] OF: reserved mem: 0x00000000f8000000..0x00000000fa9fffff (43008 KiB) nomap non-reusable abox-rmem@f8000000
+[    0.000000] OF: reserved mem: 0x00000000fd900000..0x00000000fd90ffff (64 KiB) nomap non-reusable header@fd900000
+[    0.000000] OF: reserved mem: 0x00000000fd910000..0x00000000fdb0ffff (2048 KiB) nomap non-reusable log-kernel@fd910000
+[    0.000000] OF: reserved mem: 0x00000000fdb10000..0x00000000fdf0ffff (4096 KiB) nomap non-reusable log-platform@fdb10000
+[    0.000000] OF: reserved mem: 0x00000000fdf10000..0x00000000fe00ffff (1024 KiB) nomap non-reusable log-sfr@fdf10000
+[    0.000000] OF: reserved mem: 0x00000000fe010000..0x00000000fea0ffff (10240 KiB) nomap non-reusable log-arrdumpreset@fe010000
+[    0.000000] OF: reserved mem: 0x00000000fea10000..0x00000000feb0ffff (1024 KiB) nomap non-reusable log-etm@fea10000
+[    0.000000] OF: reserved mem: 0x00000000feb10000..0x00000000fef0ffff (4096 KiB) nomap non-reusable log-bcm@feb10000
+[    0.000000] OF: reserved mem: 0x00000000fef10000..0x00000000ff30ffff (4096 KiB) nomap non-reusable log-llc@fef10000
+[    0.000000] OF: reserved mem: 0x00000000ff310000..0x00000000ff3fffff (960 KiB) nomap non-reusable log-dbgc@ff310000
+[    0.000000] OF: reserved mem: 0x00000000ff400000..0x00000000ffbfffff (8192 KiB) nomap non-reusable log-kevents@ff400000
+[    0.000000] OF: reserved mem: 0x00000000ffc00000..0x00000000ffffffff (4096 KiB) nomap non-reusable log-fatal@ffc00000
+[    0.000000] OF: reserved mem: 0x0000000880000000..0x000000088acfffff (177152 KiB) nomap non-reusable sec-rdx-bootdev@880000000
+[    0.000000] OF: reserved mem: 0x00000009fec00000..0x00000009ffffffff (20480 KiB) nomap non-reusable el2-earlymem@9fec00000
+[    0.000000] NUMA: Faking a node at [mem 0x0000000080000000-0x00000009ffffffff]
+[    0.000000] NODE_DATA(0) allocated [mem 0x9fdcce500-0x9fdcd0b7f]
+[    0.000000] Zone ranges:
+[    0.000000]   DMA      [mem 0x0000000080000000-0x00000000ffffffff]
+[    0.000000]   DMA32    empty
+[    0.000000]   Normal   [mem 0x0000000100000000-0x00000009ffffffff]
+[    0.000000] Movable zone start for each node
+[    0.000000] Early memory node ranges
+[    0.000000]   node   0: [mem 0x0000000080000000-0x0000000080001fff]
+[    0.000000]   node   0: [mem 0x0000000080002000-0x0000000095ffffff]
+[    0.000000]   node   0: [mem 0x0000000096000000-0x00000000991fffff]
+[    0.000000]   node   0: [mem 0x0000000099200000-0x00000000baafffff]
+[    0.000000]   node   0: [mem 0x00000000c1200000-0x00000000c13fffff]
+[    0.000000]   node   0: [mem 0x00000000c1400000-0x00000000c15fffff]
+[    0.000000]   node   0: [mem 0x00000000c1600000-0x00000000c17fffff]
+[    0.000000]   node   0: [mem 0x00000000c1800000-0x00000000c1afffff]
+[    0.000000]   node   0: [mem 0x00000000c1b00000-0x00000000c2ffffff]
+[    0.000000]   node   0: [mem 0x00000000c3000000-0x00000000c307ffff]
+[    0.000000]   node   0: [mem 0x00000000c3080000-0x00000000cfffffff]
+[    0.000000]   node   0: [mem 0x00000000d0000000-0x00000000d3ffffff]
+[    0.000000]   node   0: [mem 0x00000000d4000000-0x00000000dfffffff]
+[    0.000000]   node   0: [mem 0x00000000e1900000-0x00000000eb30ffff]
+[    0.000000]   node   0: [mem 0x00000000eb310000-0x00000000ed311fff]
+[    0.000000]   node   0: [mem 0x00000000ed312000-0x00000000efffffff]
+[    0.000000]   node   0: [mem 0x00000000f0000000-0x00000000f07fffff]
+[    0.000000]   node   0: [mem 0x00000000f0800000-0x00000000f0ffffff]
+[    0.000000]   node   0: [mem 0x00000000f1000000-0x00000000f2193fff]
+[    0.000000]   node   0: [mem 0x00000000f2194000-0x00000000f41fffff]
+[    0.000000]   node   0: [mem 0x00000000f4200000-0x00000000f49fffff]
+[    0.000000]   node   0: [mem 0x00000000f4a00000-0x00000000f61fffff]
+[    0.000000]   node   0: [mem 0x00000000f6200000-0x00000000f6200fff]
+[    0.000000]   node   0: [mem 0x00000000f6201000-0x00000000f71fffff]
+[    0.000000]   node   0: [mem 0x00000000f7200000-0x00000000f7200fff]
+[    0.000000]   node   0: [mem 0x00000000f7201000-0x00000000f7faffff]
+[    0.000000]   node   0: [mem 0x00000000f7fb0000-0x00000000fa9fffff]
+[    0.000000]   node   0: [mem 0x00000000faa00000-0x00000000fd8fffff]
+[    0.000000]   node   0: [mem 0x00000000fd900000-0x00000000ffffffff]
+[    0.000000]   node   0: [mem 0x0000000880000000-0x000000088acfffff]
+[    0.000000]   node   0: [mem 0x000000088ad00000-0x00000009febfffff]
+[    0.000000]   node   0: [mem 0x00000009fec00000-0x00000009ffffffff]
+[    0.000000] Initmem setup node 0 [mem 0x0000000080000000-0x00000009ffffffff]
+[    0.000000] On node 0, zone DMA: 26368 pages in unavailable ranges
+[    0.000000] On node 0, zone DMA: 6400 pages in unavailable ranges
+[    0.000000] cma: Reserved 128 MiB at 0x00000000e3200000
+[    0.000000] psci: probing for conduit method from DT.
+[    0.000000] psci: PSCIv1.1 detected in firmware.
+[    0.000000] psci: Using standard PSCI v0.2 function IDs
+[    0.000000] psci: MIGRATE_INFO_TYPE not supported.
+[    0.000000] psci: SMC Calling Convention v1.1
+[    0.000000] percpu: Embedded 23 pages/cpu s55704 r8192 d30312 u94208
+[    0.000000] pcpu-alloc: s55704 r8192 d30312 u94208 alloc=23*4096
+[    0.000000] pcpu-alloc: [0] 0 [0] 1 [0] 2 [0] 3 [0] 4 [0] 5 [0] 6 [0] 7 
+[    0.000000] Detected VIPT I-cache on CPU0
+[    0.000000] CPU features: detected: ARM errata 1165522, 1319367, or 1530923
+[    0.000000] alternatives: applying boot alternatives
+[    0.000000] Kernel command line: earlycon=hyosram,0xeb30e000 keep_bootcon console=tty0 printk.time=1 clk_ignore_unused pd_ignore_unused panic=5 loglevel=8 ignore_loglevel printk.devkmsg=on s3c2410_wdt.tmr_atboot=1
+[    0.000000] printk: log buffer data + meta data: 131072 + 458752 = 589824 bytes
+[    0.000000] Dentry cache hash table entries: 1048576 (order: 11, 8388608 bytes, linear)
+[    0.000000] Inode-cache hash table entries: 524288 (order: 10, 4194304 bytes, linear)
+[    0.000000] software IO TLB: area num 8.
+[    0.000000] software IO TLB: mapped [mem 0x00000000dc000000-0x00000000e0000000] (64MB)
+[    0.000000] Fallback order for Node 0: 0 
+[    0.000000] Built 1 zonelists, mobility grouping on.  Total pages: 2064384
+[    0.000000] Policy zone: Normal
+[    0.000000] mem auto-init: stack:all(zero), heap alloc:off, heap free:off
+[    0.000000] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=8, Nodes=1
+[    0.000000] rcu: Preemptible hierarchical RCU implementation.
+[    0.000000] rcu: 	RCU event tracing is enabled.
+[    0.000000] rcu: 	RCU restricting CPUs from NR_CPUS=512 to nr_cpu_ids=8.
+[    0.000000] 	Trampoline variant of Tasks RCU enabled.
+[    0.000000] 	Tracing variant of Tasks RCU enabled.
+[    0.000000] rcu: RCU calculated value of scheduler-enlistment delay is 25 jiffies.
+[    0.000000] rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=8
+[    0.000000] RCU Tasks: Setting shift to 3 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=8.
+[    0.000000] RCU Tasks Trace: Setting shift to 3 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=8.
+[    0.000000] NR_IRQS: 64, nr_irqs: 64, preallocated irqs: 0
+[    0.000000] Root IRQ handler: gic_handle_irq
+[    0.000000] rcu: srcu_init: Setting srcu_struct sizes based on contention.
+[    0.000000] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645041785100000 ns
+[    0.000000] clocksource: mct-frc: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 73510017198 ns
+[    0.000002] sched_clock: 32 bits at 26MHz, resolution 38ns, wraps every 82595524588ns
+[    0.001505] arch_timer: cp15 timer running at 26.00MHz (virt).
+[    0.001545] clocksource: arch_sys_counter: mask: 0xffffffffffffff max_cycles: 0x5ff13d5a9, max_idle_ns: 440795202370 ns
+[    0.001592] sched_clock: 56 bits at 26MHz, resolution 38ns, wraps every 4398046511088ns
+[    0.002148] Console: colour dummy device 80x25
+[    0.002192] printk: legacy console [tty0] enabled
+[    0.002400] Calibrating delay loop (skipped), value calculated using timer frequency.. 52.00 BogoMIPS (lpj=104000)
+[    0.002483] pid_max: default: 32768 minimum: 301
+[    0.002769] LSM: initializing lsm=capability
+[    0.003110] Mount-cache hash table entries: 16384 (order: 5, 131072 bytes, linear)
+[    0.003212] Mountpoint-cache hash table entries: 16384 (order: 5, 131072 bytes, linear)
+[    0.005914] cacheinfo: Unable to detect cache hierarchy for CPU 0
+[    0.008570] rcu: Hierarchical SRCU implementation.
+[    0.008618] rcu: 	Max phase no-delay instances is 1000.
+[    0.009220] Timer migration: 1 hierarchy levels; 8 children per group; 1 crossnode level
+[    0.010118] hyandssm cpupwr: before: grp2 enable 0x000000fe pend 0x00000000
+[    0.010179] hyandssm cpupwr: core 0 int_en 0x000008c4
+[    0.010224] hyandssm cpupwr: core 1 int_en 0x000008fc
+[    0.010266] hyandssm cpupwr: core 2 int_en 0x000008fc
+[    0.010308] hyandssm cpupwr: core 3 int_en 0x000008fc
+[    0.010351] hyandssm cpupwr: core 4 int_en 0x000008fc
+[    0.010392] hyandssm cpupwr: core 5 int_en 0x000008fc
+[    0.010435] hyandssm cpupwr: core 6 int_en 0x000008fc
+[    0.010476] hyandssm cpupwr: core 7 int_en 0x000008fc
+[    0.010513] hyandssm cpupwr: core on sequence applied to 8 cores
+[    0.011515] smp: Bringing up secondary CPUs ...
+[    0.012875] Detected VIPT I-cache on CPU1
+[    0.013061] CPU1: Booted secondary processor 0x0000000100 [0x412fd050]
+[    0.014747] Detected VIPT I-cache on CPU2
+[    0.014904] CPU2: Booted secondary processor 0x0000000200 [0x412fd050]
+[    0.016450] Detected VIPT I-cache on CPU3
+[    0.016606] CPU3: Booted secondary processor 0x0000000300 [0x412fd050]
+[    0.018626] CPU features: detected: Spectre-BHB
+[    0.018637] CPU features: detected: ARM erratum 1418040
+[    0.018647] CPU features: detected: Broken broadcast TLBI completion
+[    0.018651] CPU features: detected: SSBS not fully self-synchronizing
+[    0.018658] Detected PIPT I-cache on CPU4
+[    0.018733] arch_timer: Enabling local workaround for ARM erratum 1418040
+[    0.018756] CPU4: Booted secondary processor 0x0000000400 [0x413fd0b1]
+[    0.020137] Detected PIPT I-cache on CPU5
+[    0.020223] arch_timer: Enabling local workaround for ARM erratum 1418040
+[    0.020250] CPU5: Booted secondary processor 0x0000000500 [0x413fd0b1]
+[    0.022545] CPU features: detected: Mismatched cache type (CTR_EL0)
+[    0.022580] CPU features: detected: Kernel page table isolation (KPTI)
+[    0.022597] Detected VIPT I-cache on CPU6
+[    0.022605] CPU features: SANITY CHECK: Unexpected variation in SYS_CTR_EL0. Boot CPU: 0x00000094448004, CPU6: 0x00000084448004
+[    0.022618] CPU features: SANITY CHECK: Unexpected variation in SYS_ID_AA64DFR0_EL1. Boot CPU: 0x00000010305408, CPU6: 0x00000010305418
+[    0.022628] CPU features: SANITY CHECK: Unexpected variation in SYS_ID_AA64ISAR0_EL1. Boot CPU: 0x00100010211120, CPU6: 0x11111110212120
+[    0.022636] CPU features: SANITY CHECK: Unexpected variation in SYS_ID_AA64ISAR1_EL1. Boot CPU: 0x00000000100001, CPU6: 0x00001001211011
+[    0.022644] CPU features: SANITY CHECK: Unexpected variation in SYS_ID_AA64MMFR1_EL1. Boot CPU: 0x00000010212122, CPU6: 0x00000010211122
+[    0.022651] CPU features: SANITY CHECK: Unexpected variation in SYS_ID_AA64MMFR2_EL1. Boot CPU: 0x00000000001011, CPU6: 0x00001102001011
+[    0.022659] CPU features: SANITY CHECK: Unexpected variation in SYS_ID_AA64PFR0_EL1. Boot CPU: 0x00000010112222, CPU6: 0x201000010111112
+[    0.022666] CPU features: SANITY CHECK: Unexpected variation in SYS_ID_AA64PFR1_EL1. Boot CPU: 0x00000000000010, CPU6: 0x00000000001000
+[    0.022678] CPU features: SANITY CHECK: Unexpected variation in SYS_ID_DFR0_EL1. Boot CPU: 0x00000004010088, CPU6: 0x00000004011088
+[    0.022688] CPU features: SANITY CHECK: Unexpected variation in SYS_ID_ISAR5_EL1. Boot CPU: 0x00000001011121, CPU6: 0x00000011011121
+[    0.022695] CPU features: SANITY CHECK: Unexpected variation in SYS_ID_ISAR6_EL1. Boot CPU: 0x00000000000010, CPU6: 0x00000000001111
+[    0.022702] CPU features: SANITY CHECK: Unexpected variation in SYS_ID_MMFR4_EL1. Boot CPU: 0x00000000021110, CPU6: 0x00000000001110
+[    0.022709] CPU features: SANITY CHECK: Unexpected variation in SYS_ID_PFR0_EL1. Boot CPU: 0x00000010000131, CPU6: 0x00000011010131
+[    0.022716] CPU features: SANITY CHECK: Unexpected variation in SYS_ID_PFR2_EL1. Boot CPU: 0x00000000000010, CPU6: 0x00000000000100
+[    0.022723] CPU features: Unsupported CPU feature variation detected.
+[    0.022878] CPU6: Booted secondary processor 0x0000010000 [0x531f0040]
+[    0.024430] Detected VIPT I-cache on CPU7
+[    0.024446] CPU features: SANITY CHECK: Unexpected variation in SYS_CTR_EL0. Boot CPU: 0x00000094448004, CPU7: 0x00000084448004
+[    0.024460] CPU features: SANITY CHECK: Unexpected variation in SYS_ID_AA64DFR0_EL1. Boot CPU: 0x00000010305408, CPU7: 0x00000010305418
+[    0.024470] CPU features: SANITY CHECK: Unexpected variation in SYS_ID_AA64ISAR0_EL1. Boot CPU: 0x00100010211120, CPU7: 0x11111110212120
+[    0.024478] CPU features: SANITY CHECK: Unexpected variation in SYS_ID_AA64ISAR1_EL1. Boot CPU: 0x00000000100001, CPU7: 0x00001001211011
+[    0.024486] CPU features: SANITY CHECK: Unexpected variation in SYS_ID_AA64MMFR1_EL1. Boot CPU: 0x00000010212122, CPU7: 0x00000010211122
+[    0.024493] CPU features: SANITY CHECK: Unexpected variation in SYS_ID_AA64MMFR2_EL1. Boot CPU: 0x00000000001011, CPU7: 0x00001102001011
+[    0.024501] CPU features: SANITY CHECK: Unexpected variation in SYS_ID_AA64PFR0_EL1. Boot CPU: 0x00000010112222, CPU7: 0x201000010111112
+[    0.024508] CPU features: SANITY CHECK: Unexpected variation in SYS_ID_AA64PFR1_EL1. Boot CPU: 0x00000000000010, CPU7: 0x00000000001000
+[    0.024521] CPU features: SANITY CHECK: Unexpected variation in SYS_ID_DFR0_EL1. Boot CPU: 0x00000004010088, CPU7: 0x00000004011088
+[    0.024530] CPU features: SANITY CHECK: Unexpected variation in SYS_ID_ISAR5_EL1. Boot CPU: 0x00000001011121, CPU7: 0x00000011011121
+[    0.024536] CPU features: SANITY CHECK: Unexpected variation in SYS_ID_ISAR6_EL1. Boot CPU: 0x00000000000010, CPU7: 0x00000000001111
+[    0.024544] CPU features: SANITY CHECK: Unexpected variation in SYS_ID_MMFR4_EL1. Boot CPU: 0x00000000021110, CPU7: 0x00000000001110
+[    0.024551] CPU features: SANITY CHECK: Unexpected variation in SYS_ID_PFR0_EL1. Boot CPU: 0x00000010000131, CPU7: 0x00000011010131
+[    0.024557] CPU features: SANITY CHECK: Unexpected variation in SYS_ID_PFR2_EL1. Boot CPU: 0x00000000000010, CPU7: 0x00000000000100
+[    0.024662] CPU7: Booted secondary processor 0x0000010100 [0x531f0040]
+[    0.024939] smp: Brought up 1 node, 8 CPUs
+[    0.027281] SMP: Total of 8 processors activated.
+[    0.027322] CPU: All CPU(s) started at EL1
+[    0.027363] CPU features: detected: 32-bit EL0 Support
+[    0.027409] CPU features: detected: Common not Private translations
+[    0.027455] CPU features: detected: CRC32 instructions
+[    0.027509] CPU features: detected: RCpc load-acquire (LDAPR)
+[    0.027553] CPU features: detected: LSE atomic instructions
+[    0.027598] CPU features: detected: Privileged Access Never
+[    0.027642] CPU features: detected: PMUv3
+[    0.027680] CPU features: detected: RAS Extension Support
+[    0.027912] alternatives: applying system-wide alternatives
+[    0.035663] CPU features: detected: Hardware dirty bit management on CPU4-7
+[    0.071181] Memory: 7360292K/8257536K available (14656K kernel code, 1340K rwdata, 5736K rodata, 2432K init, 546K bss, 759548K reserved, 131072K cma-reserved)
+[    0.072818] devtmpfs: initialized
+[    0.104575] posixtimers hash table entries: 4096 (order: 4, 65536 bytes, linear)
+[    0.104789] futex hash table entries: 2048 (131072 bytes on 1 NUMA nodes, total 128 KiB, linear).
+[    0.106537] 26528 pages in range for non-PLT usage
+[    0.106562] 518048 pages in range for PLT usage
+[    0.106969] pinctrl core: initialized pinctrl subsystem
+[    0.115000] NET: Registered PF_NETLINK/PF_ROUTE protocol family
+[    0.117495] DMA: preallocated 1024 KiB GFP_KERNEL pool for atomic allocations
+[    0.117998] DMA: preallocated 1024 KiB GFP_KERNEL|GFP_DMA pool for atomic allocations
+[    0.118128] audit: initializing netlink subsys (disabled)
+[    0.118492] audit: type=2000 audit(0.080:1): state=initialized audit_enabled=0 res=1
+[    0.119610] thermal_sys: Registered thermal governor 'step_wise'
+[    0.119629] thermal_sys: Registered thermal governor 'power_allocator'
+[    0.119789] cpuidle: using governor menu
+[    0.120275] hw-breakpoint: found 6 breakpoint and 4 watchpoint registers.
+[    0.120736] ASID allocator initialised with 32768 entries
+[    0.121187] Serial: AMBA PL011 UART driver
+[    0.123476] printk: legacy console [ramoops-1] enabled
+[    0.125909] pstore: Registered ramoops as persistent store backend
+[    0.125972] ramoops: using 0x8000@0xeb308000, ecc: 0
+[    0.140013] /soc@0/interrupt-controller@10101000: Fixed dependency cycle(s) with /soc@0/interrupt-controller@10101000
+[    0.594258] irq 24: nobody cared (try booting with the "irqpoll" option)
+[    0.594346] CPU: 0 UID: 0 PID: 1 Comm: swapper/0 Tainted: G S                  6.18.39-hyandssm+ #1 PREEMPT 
+[    0.594373] Tainted: [S]=CPU_OUT_OF_SPEC
+[    0.594380] Hardware name: Samsung Galaxy S20+ LTE (DT)
+[    0.594392] Call trace:
+[    0.594398]  show_stack+0x18/0x24 (C)
+[    0.594438]  __dump_stack+0x28/0x38
+[    0.594466]  dump_stack_lvl+0x54/0x6c
+[    0.594490]  dump_stack+0x18/0x24
+[    0.594514]  __report_bad_irq+0x4c/0xec
+[    0.594538]  note_interrupt+0x1c8/0x228
+[    0.594561]  handle_irq_event+0x64/0x98
+[    0.594592]  handle_fasteoi_irq+0xcc/0x1e8
+[    0.594614]  generic_handle_domain_irq+0x3c/0x60
+[    0.594642]  gic_handle_irq+0x58/0xd8
+[    0.594663]  call_on_irq_stack+0x30/0x48
+[    0.594687]  do_interrupt_handler+0x4c/0x6c
+[    0.594708]  el1_interrupt+0x3c/0x60
+[    0.594737]  el1h_64_irq_handler+0x18/0x24
+[    0.594759]  el1h_64_irq+0x6c/0x70
+[    0.594776]  _raw_spin_unlock_irqrestore+0x10/0x4c (P)
+[    0.594802]  request_threaded_irq+0x110/0x178
+[    0.594821]  devm_request_threaded_irq+0x8c/0x114
+[    0.594846]  exynos_eint_gpio_init+0x64/0x1f4
+[    0.594876]  samsung_pinctrl_probe+0x8d4/0xa70
+[    0.594900]  platform_probe+0x5c/0x9c
+[    0.594925]  really_probe+0x130/0x2d4
+[    0.594943]  __driver_probe_device+0x98/0xd0
+[    0.594971]  driver_probe_device+0x3c/0x1ec
+[    0.594988]  __device_attach_driver+0x120/0x148
+[    0.595014]  bus_for_each_drv+0xf4/0x14c
+[    0.595040]  __device_attach+0xfc/0x18c
+[    0.595064]  device_initial_probe+0x14/0x20
+[    0.595088]  bus_probe_device+0x94/0x100
+[    0.595110]  device_add+0x238/0x428
+[    0.595130]  of_platform_device_create_pdata+0xc4/0x148
+[    0.595157]  of_platform_bus_create+0x1e0/0x36c
+[    0.595176]  of_platform_bus_create+0x224/0x36c
+[    0.595199]  of_platform_populate+0x64/0xec
+[    0.595221]  of_platform_default_populate_init+0xe4/0xf8
+[    0.595251]  do_one_initcall+0xe0/0x20c
+[    0.595275]  do_initcall_level+0xa0/0xd4
+[    0.595301]  do_initcalls+0x54/0x94
+[    0.595322]  do_basic_setup+0x1c/0x28
+[    0.595344]  kernel_init_freeable+0xcc/0x144
+[    0.595366]  kernel_init+0x20/0x128
+[    0.595391]  ret_from_fork+0x10/0x20
+[    0.595417] handlers:
+[    0.596986] [<(____ptrval____)>] exynos_eint_gpio_irq
+[    0.597062] Disabling IRQ #24
+[    0.640168] HugeTLB: registered 1.00 GiB page size, pre-allocated 0 pages
+[    0.640265] HugeTLB: 0 KiB vmemmap can be freed for a 1.00 GiB page
+[    0.640328] HugeTLB: registered 32.0 MiB page size, pre-allocated 0 pages
+[    0.640385] HugeTLB: 0 KiB vmemmap can be freed for a 32.0 MiB page
+[    0.640443] HugeTLB: registered 2.00 MiB page size, pre-allocated 0 pages
+[    0.640498] HugeTLB: 0 KiB vmemmap can be freed for a 2.00 MiB page
+[    0.640558] HugeTLB: registered 64.0 KiB page size, pre-allocated 0 pages
+[    0.640613] HugeTLB: 0 KiB vmemmap can be freed for a 64.0 KiB page
+[    0.646645] iommu: Default domain type: Translated
+[    0.646722] iommu: DMA domain TLB invalidation policy: strict mode
+[    0.648085] SCSI subsystem initialized
+[    0.648460] libata version 3.00 loaded.
+[    0.649045] usbcore: registered new interface driver usbfs
+[    0.649196] usbcore: registered new interface driver hub
+[    0.649321] usbcore: registered new device driver usb
+[    0.650162] pps_core: LinuxPPS API ver. 1 registered
+[    0.650222] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+[    0.650316] PTP clock support registered
+[    0.650464] EDAC MC: Ver: 3.0.0
+[    0.651130] scmi_core: SCMI protocol bus registered
+[    0.652044] FPGA manager framework
+[    0.654124] vgaarb: loaded
+[    0.654847] clocksource: Switched to clocksource arch_sys_counter
+[    0.655509] VFS: Disk quotas dquot_6.6.0
+[    0.655606] VFS: Dquot-cache hash table entries: 512 (order 0, 4096 bytes)
+[    0.673452] NET: Registered PF_INET protocol family
+[    0.673950] IP idents hash table entries: 131072 (order: 8, 1048576 bytes, linear)
+[    0.686667] tcp_listen_portaddr_hash hash table entries: 4096 (order: 4, 65536 bytes, linear)
+[    0.686986] Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
+[    0.687085] TCP established hash table entries: 65536 (order: 7, 524288 bytes, linear)
+[    0.688096] TCP bind hash table entries: 65536 (order: 9, 2097152 bytes, linear)
+[    0.690708] TCP: Hash tables configured (established 65536 bind 65536)
+[    0.691039] UDP hash table entries: 4096 (order: 6, 262144 bytes, linear)
+[    0.691568] UDP-Lite hash table entries: 4096 (order: 6, 262144 bytes, linear)
+[    0.692326] NET: Registered PF_UNIX/PF_LOCAL protocol family
+[    0.693278] RPC: Registered named UNIX socket transport module.
+[    0.693344] RPC: Registered udp transport module.
+[    0.693395] RPC: Registered tcp transport module.
+[    0.693443] RPC: Registered tcp-with-tls transport module.
+[    0.693494] RPC: Registered tcp NFSv4.1 backchannel transport module.
+[    0.693566] PCI: CLS 0 bytes, default 64
+[    0.709747] Initialise system trusted keyrings
+[    0.710178] workingset: timestamp_bits=42 max_order=21 bucket_order=0
+[    0.711285] squashfs: version 4.0 (2009/01/31) Phillip Lougher
+[    0.711934] NFS: Registering the id_resolver key type
+[    0.712031] Key type id_resolver registered
+[    0.712083] Key type id_legacy registered
+[    0.712169] nfs4filelayout_init: NFSv4 File Layout Driver Registering...
+[    0.712231] nfs4flexfilelayout_init: NFSv4 Flexfile Layout Driver Registering...
+[    0.712635] 9p: Installing v9fs 9p2000 file system support
+[    0.761017] Unpacking initramfs...
+[    0.797521] Freeing initrd memory: 13568K
+[    0.811426] Key type asymmetric registered
+[    0.811518] Asymmetric key parser 'x509' registered
+[    0.811699] Block layer SCSI generic (bsg) driver version 0.4 loaded (major 244)
+[    0.811773] io scheduler mq-deadline registered
+[    0.811826] io scheduler kyber registered
+[    0.811963] io scheduler bfq registered
+[    0.813363] exynos5_usb3drd_phy 10c00000.phy: supply vbus not found, using dummy regulator
+[    0.813495] exynos5_usb3drd_phy 10c00000.phy: supply vbus-boost not found, using dummy regulator
+[    0.814575] ledtrig-cpu: registered to indicate activity on CPUs
+[    0.815660] exynos-clkout exynos-clkout: cannot match parent device
+[    0.815691] exynos-clkout exynos-clkout: probe with driver exynos-clkout failed with error -22
+[    0.816089] exynos-chipid 10000000.chipid: Exynos: CPU[EXYNOS990] PRO_ID[0xe9830000] REV[0x11] Detected
+[    0.820815] Serial: 8250/16550 driver, 4 ports, IRQ sharing enabled
+[    0.823626] [drm] Initialized simpledrm 1.0.0 for f1000000.framebuffer on minor 0
+[    0.991121] Console: switching to colour frame buffer device 180x200
+[    1.098161] simple-framebuffer f1000000.framebuffer: [drm] fb0: simpledrmdrmfb frame buffer device
+[    1.143687] Console: switching to colour dummy device 80x25
+[    1.156053] hyandssm-exynos990-decon 19050000.display-controller: [drm] DECON0 started, global 0x00000133
+[    1.156524] panel-samsung-s6e3hab 19050000.display-controller.0: panel id 81 11 04
+[    1.157734] [drm] Initialized hyandssm-exynos990 1.0.0 for 19050000.display-controller on minor 1
+[    1.198963] panel-samsung-s6e3hab 19050000.display-controller.0: [drm:drm_panel_enable] failed to enable backlight: -19
+[    1.249859] Console: switching to colour frame buffer device 180x200
+[    1.284400] hyandssm-exynos990-decon 19050000.display-controller: [drm] fb0: hyandssm-exynos frame buffer device
+[    1.300336] loop: module loaded
+[    1.301739] megasas: 07.734.00.00-rc1
+[    1.662349] s6e3hab-flash spi0.0: flash id ef 60 14, dimming checksum 27bf/27bf, magic 1, 356 ms
+[    1.669465] tun: Universal TUN/TAP device driver, 1.6
+[    1.670576] thunder_xcv, ver 1.0
+[    1.670756] thunder_bgx, ver 1.0
+[    1.670998] nicpf, ver 1.0
+[    1.671908] e1000: Intel(R) PRO/1000 Network Driver
+[    1.672012] e1000: Copyright (c) 1999-2006 Intel Corporation.
+[    1.672216] e1000e: Intel(R) PRO/1000 Network Driver
+[    1.672312] e1000e: Copyright(c) 1999 - 2015 Intel Corporation.
+[    1.672519] igb: Intel(R) Gigabit Ethernet Network Driver
+[    1.672623] igb: Copyright (c) 2007-2014 Intel Corporation.
+[    1.672812] igbvf: Intel(R) Gigabit Virtual Function Network Driver
+[    1.672924] igbvf: Copyright (c) 2009 - 2012 Intel Corporation.
+[    1.673260] sky2: driver version 1.30
+[    1.674214] VFIO - User Level meta-driver version: 0.3
+[    1.677380] exynos5_usb3drd_phy 10c00000.phy: Type-C orientation from GPIO: 1
+[    1.680573] exynos5_usb3drd_phy 10c00000.phy: PIPE3: PLL 0xc6, CDR 0xf
+[    1.742117] usbcore: registered new interface driver usb-storage
+[    1.746072] i2c_dev: i2c /dev entries driver
+[    1.748925] s3c2410-wdt 10050000.watchdog: starting watchdog timer
+[    1.749617] s3c2410-wdt 10050000.watchdog: watchdog active, reset enabled, irq disabled
+[    1.751016] sdhci: Secure Digital Host Controller Interface driver
+[    1.751135] sdhci: Copyright(c) Pierre Ossman
+[    1.751677] Synopsys Designware Multimedia Card Interface Driver
+[    1.752493] sdhci-pltfm: SDHCI platform and OF driver helper
+[    1.755922] usbcore: registered new interface driver usbhid
+[    1.756037] usbhid: USB HID core driver
+[    1.759245] hw perfevents: enabled with armv8_cortex_a55 PMU driver, 7 (0,8000003f) counters available
+[    1.760019] hw perfevents: enabled with armv8_cortex_a76 PMU driver, 7 (0,8000003f) counters available
+[    1.760728] hw perfevents: enabled with armv8_samsung_mongoose PMU driver, 7 (0,8000003f) counters available
+[    1.761941] NET: Registered PF_PACKET protocol family
+[    1.762087] 9pnet: Installing 9P2000 support
+[    1.762168] Key type dns_resolver registered
+[    1.766846] watchdog: NMI not fully supported
+[    1.766887] watchdog: Hard watchdog permanently disabled
+[    1.771937] registered taskstats version 1
+[    1.772129] Loading compiled-in X.509 certificates
+[    1.780052] Demotion targets for Node 0: null
+[    1.797323] input: gpio-keys as /devices/platform/gpio-keys/input/input0
+[    1.798280] clk: Not disabling unused clocks
+[    1.798325] PM: genpd: Not disabling unused power domains
+[    1.799612] Freeing unused kernel memory: 2432K
+[    1.799858] Run /init as init process
+[    1.799896]   with arguments:
+[    1.799923]     /init
+[    1.799947]   with environment:
+[    1.800017]     HOME=/
+[    1.800043]     TERM=linux
+[    1.827716] HyAndSSM init: reached userspace
+[    1.827875] HyAndSSM init: kernel 6.18.39-hyandssm+
+[    1.827989] HyAndSSM init: version #1 SMP PREEMPT Sat Dec 26 20:42:18 UTC 2026
+[    1.828127] HyAndSSM init: machine aarch64
+[    1.828539] HyAndSSM init: model Samsung Galaxy S20+ LTE
+[    1.828971] HyAndSSM init: MemTotal:        7513988 kB
+[    1.829258] HyAndSSM init: cpus online 0-7
+[    1.829467] HyAndSSM init: cmdline earlycon=hyosram,0xeb30e000 keep_bootcon console=tty0 printk.time=1 clk_ignore_unused pd_ignore_unused panic=5 loglevel=8 ignore_loglevel printk.devkmsg=on s3c2410_wdt.tmr_atboot=1
+[    1.829887] HyAndSSM init: chosen initrd-start 0x0000000099800000
+[    1.830139] HyAndSSM init: chosen initrd-end 0x000000009a540000
+[    1.830304] HyAndSSM init: loader ramdisk marker present
+[    1.837718] HyAndSSM init: klog: <6>[    0.761017] Unpacking initramfs...
+[    1.837870] HyAndSSM init: klog: <6>[    0.797521] Freeing initrd memory: 13568K
+[    1.838696] HyAndSSM init: klog: <6>[    1.799612] Freeing unused kernel memory: 2432K
+[    1.839033] HyAndSSM init: klog: <9>[    1.829887] HyAndSSM init: chosen initrd-start 0x0000000099800000
+[    1.839205] HyAndSSM init: klog: <9>[    1.830139] HyAndSSM init: chosen initrd-end 0x000000009a540000
+[    1.839427] HyAndSSM init: USB shell mode: starting /usbshell.sh
+[    1.915321] file system registered
+[    2.626866] random: crng init done
+[    2.691132] read descriptors
+[    2.691307] bcdVersion must be 0x0100, stored in Little Endian order. Userspace driver should be fixed, accepting 0x0001 for compatibility.
+[    2.691484] bcdVersion must be 0x0100, stored in Little Endian order. Userspace driver should be fixed, accepting 0x0001 for compatibility.
+[    2.691683] read strings
+[    2.944224] HyAndSSM usbshell: adbd wrote its FunctionFS descriptors
+[    2.945045] bcdVersion must be 0x0100, stored in Little Endian order. Userspace driver should be fixed, accepting 0x0001 for compatibility.
+[    2.945259] bcdVersion must be 0x0100, stored in Little Endian order. Userspace driver should be fixed, accepting 0x0001 for compatibility.
+[    3.001561] HyAndSSM usbshell: gadget bound to 10e00000.usb
+[    5.025446] HyAndSSM usbshell: USB configured by the host after 2 s at high-speed
