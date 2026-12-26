@@ -1742,6 +1742,17 @@ static void exynos990_usbdrd_pipe3_init(struct exynos5_usbdrd_phy *phy_drd)
 
 	exynos5_usbdrd_gs101_pipe3_init(phy_drd);
 	exynos5_usbdrd_apply_phy_tunes(phy_drd, PTS_PIPE3_POSTLOCK);
+
+	/*
+	 * The lock state, read while the APB clocks are on: after init they are gated, and reading
+	 * these registers then hangs the HSI0 bus (test usb2, 26/12/2026).
+	 */
+	dev_info(phy_drd->dev, "PIPE3: PLL %#x, CDR %#x\n",
+		 readl(phy_drd->reg_pma + EXYNOS9_PMA_USBDP_CMN_REG01C0),
+		 readl(phy_drd->reg_pma +
+		       (phy_drd->orientation == TYPEC_ORIENTATION_NORMAL
+			? EXYNOS9_PMA_USBDP_TRSV_REG03C3
+			: EXYNOS9_PMA_USBDP_TRSV_REG07C3)));
 }
 
 static int exynos990_usbdrd_phy_init(struct phy *phy)
