@@ -393,3 +393,37 @@ Shared Exynos 990 kernel for HyOS990 and ShitStockModOrSomething (see README.md)
 - Open: the first backlight enable runs before the flash is read (-19, ignored), so the bootloader level stays until the
   first write. Not done: high brightness (up to 800 nit), ACL, panel temperature (25 °C and the "over zero" ELVSS column are
   fixed), 120 Hz tables, power rails and reset, full init from cold, DSC PPS, AOD.
+
+## 26/12/2026 — USB serial shell on the 6.18 kernel (test usb1)
+
+- Reason: the owner asked to go on with the 6.18 through USB, so the kernel can be inspected live from the PC
+  instead of one ramoops log per reboot.
+- Branch `exynos990-6.18`, commit `09f4b0b5e`:
+  - `exynos990-y2slte.dts`: `usbdrd` (DWC3 glue, dummy 1.0/3.3 V supplies until there is a PMIC driver), `usbdrd_dwc3`
+    peripheral at high speed, `usbdrd_phy` on (upstream Exynos 990 USB DRD PHY); the cluster 0 watchdog is enabled again.
+  - Config: DWC3 + `USB_DWC3_EXYNOS`, `PHY_EXYNOS5_USBDRD` (needs `TYPEC=y`: it depends on `TYPEC || !TYPEC`, so
+    `TYPEC=m` made it a module, and only `make Image` runs), configfs ACM/serial/FFS gadget, S3C2410 watchdog with
+    `WATCHDOG_HANDLE_BOOT_ENABLED` and `s3c2410_wdt.tmr_atboot=1` on the command line: the driver keeps the watchdog the
+    loader leaves armed (30 s) running and the watchdog core feeds it, so a hang still resets the phone.
+  - `hyandssm/test-init/usbshell.sh` (new): started by the test /init when the initramfs has it and busybox. configfs
+    gadget `1d6b:0104` with `acm.usb0`, a busybox shell on `/dev/ttyGS0` started again when it exits. Safety (worn power
+    button): reboot when no host configures the gadget in 120 s; a session lasts 30 min, `touch /tmp/keep` adds 10 min.
+  - `hyandssm/build.sh`: `--busybox FILE`, `--no-usb-shell`; by default Debian trixie `busybox-static` 1.37.0 arm64
+    (GPL-2.0), checked by SHA-256. `hyandssm/tools/usbshell.ps1` (new): finds the COM port by VID/PID on Windows and
+    runs a command with an end marker.
+  - `.github/workflows/hyandssm.yml` (new): builds Image, DTB, /init and the initramfs on push and on request; artifact
+    per commit.
+- Build: Actions run 51977634613 (Image size field 25,559,040, under the loader limit). Test image: HyOS990
+  `scripts/bootimg.sh boot-repack` of the 0.4.4 `boot_slot.img` with this Image, DTB and initramfs, HyOS990
+  `out/diagnostics/kernel-6.18-test/usb1/test_boot_usb1.img` (`6f23c553…`), one-shot through ShitBootloader 0.3.6.
+- Test usb1 (26/12/2026, y2slte): **works**. Windows showed "USB Serial Device (COM12)" (inbox CDC ACM driver, serial
+  `6.18.39-HYANDSSM+`) 25 s after `adb reboot`; the gadget was bound at 1.84 s and configured by the host at 3.86 s
+  of kernel time. Live: UDC `10e00000.usb` configured at high speed, no deferred probe, 8 CPUs, 7.5 GB, watchdog
+  started at 1.62 s and fed (uptime passed 54 s), DECON, DSI panel, CMUs, pinctrl, chipid, PMU, ramoops bound. Only
+  errors: `exynos-clkout` probe -22 and the known backlight -19. `reboot -f` from the shell went back to HyOS990
+  (loader: normal boot, slot state untouched). Log: `docs/data/usb-618-usb1-20261226.txt`.
+- After the test (branch `exynos990-6.18`, not run yet): the shell opens with `stty cols 4000` (the line editor wrapped
+  the echo of a long command at 80 columns, so `usbshell.ps1` could not drop it), and `build.sh` no longer prints a
+  `sha256sum` error before the first busybox download.
+- Next: USB 3 (the PHY's SuperSpeed side and `maximum-speed`), `adb` through FunctionFS (`USB_CONFIGFS_F_FS` is in) for
+  file transfer, watchdog sysfs, and using the shell for the open display and touch work.
