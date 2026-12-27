@@ -592,5 +592,5 @@ Shared Exynos 990 kernel for HyOS990 and ShitStockModOrSomething (see README.md)
 - Tooling: the uutils `od` 0.10.0 of Ubuntu 26.04 breaks its lines at every 8192-byte read, so `od -w24` records go out
   of line after the first 8 KiB; the histogram script regroups the bytes into 24-byte records in awk instead. The
   touch1/touch2 numbers above were made with GNU od and are unaffected (rechecked).
-- Next: the 120 Hz brightness tables (flash 0xf3000,
-  `set_bl_param_seq`); a runtime mode switch (60/120, WQHD) instead of the boot parameter.
+- Next: the 120 Hz brightness tables (flash 0xf3000, `set_bl_param_seq`); a runtime mode switch (60/120, WQHD)
+  instead of the boot parameter.
