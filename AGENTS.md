@@ -534,3 +534,23 @@ Shared Exynos 990 kernel for HyOS990 and ShitStockModOrSomething (see README.md)
 - Open: the report rate (83 Hz; the Samsung tree has `sync-reportrate-120`; the i2c-gpio transfers may limit it), the
   upstream "axis have not been set" warning (only MT axes), the hardware HSI2C (USI) driver, then plan steps 2-4
   (`/sys/class/sec/tsp` commands for the HyOS990 HALs, sponge low power and gestures, firmware update).
+
+## 26/12/2026 — Touch report rate: it follows the panel (test touch2)
+
+- Reason: the owner asked for the touch at 120 Hz after touch1.
+- touch1 re-read: the "83 Hz" was a measuring error. Upstream `s6sy761` calls `input_sync` once per finger event, so a
+  multi-finger frame gives several SYN reports; grouping SYNs within 2 ms as one frame, 865 of 1,039 intervals are
+  16-17 ms: the controller reports at **60 Hz** and loses no frame (i2c-gpio is not the limit).
+- Samsung's Y79A driver has a factory/sec_cmd command `set_scan_rate` (0x94, two bytes; its comment: byte 0 "Game Mode
+  with 240Hz scan rate", byte 1 "Vsync mode" 0 normal 60, 1 HS60, 2 HS120, 3 VSYNC 48, 4 VSYNC 96). Nothing in HyOS990
+  calls it, and Samsung's `sync-reportrate-120` is only a feature flag reported to userspace. The 240 Hz is a touch
+  sampling rate in that comment, not a display rate (the S20+ panel tops at 120 Hz); not checked beyond this test.
+- Test touch2 (26/12/2026, owner holding the phone; touch1 image, commands from `adb shell` with busybox `i2ctransfer`
+  on `/dev/i2c-1`): 0x94 reads `00 00` at boot; HS120 (`00 02`) and game mode (`01 02`) were accepted and read back, but
+  the frame intervals stayed at 16-17 ms in both (59 and 60 Hz). Restored to `00 00` before `reboot -f`; HyOS990 0.4.4
+  came back (failures 0). Log: `docs/data/touch-618-touch2-20261226.txt`.
+- Conclusion: the controller paces its reports on the panel (the "vsync mode" byte only tells it which panel mode to
+  expect); with the 6.18 panel at 60 Hz the touch reports at 60 Hz. A 120 Hz touch needs the panel at 120 Hz, which on
+  the S20+ is the FHD+ mode (the Samsung HWC lists 120 Hz only at 1080/720 wide; see HyOS990
+  `docs/surfaceflinger-refresh-rates.md`). Still to confirm: the report rate on HyOS990 (4.19) with the display at
+  FHD+ 120 Hz, which needs no 6.18 boot.
