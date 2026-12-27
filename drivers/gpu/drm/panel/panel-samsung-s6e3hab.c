@@ -3,13 +3,13 @@
  * Samsung S6E3HAB command mode DSI panel (1440x3200 with DSC), as on the Galaxy S20+ (y2s/y2slte,
  * "hubble2" in the Samsung kernel). HyAndSSM stage 1: the panel is powered and initialised by the
  * bootloader chain, and this driver only turns the picture off and on (display off/on, sleep in/out),
- * so DRM can blank the screen, and sets its brightness. Power rails, reset and the full initialisation
+ * so DRM can blank the screen, sets its brightness and turns on the touch sync output. Power rails, reset and the full initialisation
  * come later.
  *
  * Command bytes and delays from the Samsung MCD panel tables of the Galaxy S20+ 4.19 kernel
  * (drivers/video/fbdev/exynos/panel/s6e3hab/s6e3hab_hubble2_a3_s0_panel.h, Samsung Electronics, GPL-2.0):
  * level 1 key 9F A5 A5 / 9F 5A 5A around display on/off and sleep in, 20 ms after sleep out, 120 ms after
- * sleep in.
+ * sleep in; the TSP_HSYNC packet (B9) under the level 2 key F0 5A 5A / F0 A5 A5.
  */
 #include <linux/backlight.h>
 #include <linux/ktime.h>
@@ -275,6 +275,15 @@ static int s6e3hab_prepare(struct drm_panel *panel)
 	mipi_dsi_dcs_exit_sleep_mode_multi(&ctx);
 	s6e3hab_key1_off(&ctx);
 	mipi_dsi_msleep(&ctx, 20);
+
+	/*
+	 * TSP_HSYNC of the Samsung init table: the panel drives the touch controller's sync line. The
+	 * bootloader leaves it unset, and the touch controller then free-runs at 60 Hz whatever the panel
+	 * refresh; with it the touch reports follow the panel (120 Hz at FHD+ 120 Hz, tested on the y2slte).
+	 */
+	s6e3hab_key2_on(&ctx);
+	mipi_dsi_dcs_write_seq_multi(&ctx, 0xb9, 0x01, 0xc0, 0x81, 0x09, 0x00, 0x00, 0x00, 0x11, 0x03);
+	s6e3hab_key2_off(&ctx);
 	return ctx.accum_err;
 }
 
