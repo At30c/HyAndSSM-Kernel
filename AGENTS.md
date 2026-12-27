@@ -506,3 +506,31 @@ Shared Exynos 990 kernel for HyOS990 and ShitStockModOrSomething (see README.md)
   hyandssm/tools/adbd_bundle.sh --out DIR` from WSL), append it to the CI `initramfs.cpio`, repack the test boot.img
   (HyOS990 `scripts/bootimg.sh boot-repack`), copy it to `/cache/shitbootloader/test_boot.img`, reboot; then plain
   `adb -s 6.18.39-hyandssm+ ...`. Remake the overlay when HyOS990 updates adbd.
+
+## 26/12/2026 — Touch on the 6.18 kernel (test touch1: works)
+
+- Reason: the owner asked to go on with the touch (plan step 1 of `docs/touch-exynos990.md`: upstream `s6sy761` with
+  the Y79A differences and this board's power).
+- Read from the running Samsung 4.19 device tree of our SM-G985F (`/proc/device-tree`): the controller is at 0x48 on the
+  HSI2C at 0x108d0000 (gpp5-6 SCL, gpp5-7 SDA), interrupt gpa1-0 level low; its supplies `tsp_io` (1.8 V) and
+  `tsp_avdd` (3.0 V) are LDO2 and LDO3 of the S2DOS05 display/touch power IC at 0x60 on the HSI2C at 0x10590000
+  (gpp1-0 SCL, gpp1-1 SDA). The Samsung Y79A driver differs from upstream S6SY761 in 16-byte events (the first 8 bytes
+  share the layout), a 5-bit left event count, the device id command 0x22 (0x52 is `READ_ID` there) and the software
+  reset 0x12; panel info (0x23) has the same layout.
+- Branch `exynos990-6.18`, commit `497a7691a`:
+  - `s6sy761.c`: per-variant data (`event_size`, `left_events_mask`, `devid_cmd`, `sw_reset_cmd`) and a
+    `samsung,s6sy79a` compatible (binding updated). When the supplies were already on and no boot event comes, the Y79A
+    variant sends the software reset and waits up to 2 s for the boot event, as Samsung's `sec_ts_sw_reset`. The probe
+    logs the device id, resolution and TX channels.
+  - y2slte DT: the S2DOS05 (upstream `s2dos05` regulator and `sec` MFD, no interrupt) with only `ldo2`/`ldo3`; the panel
+    rails (buck, ldo1, ldo4, elvss) have no node, so the regulator core never changes them. Both buses through
+    `i2c-gpio` on the HSI2C pins (no upstream Exynos 990 HSI2C/USI driver yet). Config: `I2C_GPIO`,
+    `REGULATOR_S2DOS05`, `TOUCHSCREEN_S6SY761`.
+- Test touch1 (26/12/2026, owner holding the phone; image HyOS990 `out/diagnostics/kernel-6.18-test/touch1/`
+  `test_boot_touch1.img`, `ba7e6e7d…`, with the adbd overlay): **works**. Probe at 1.53 s: device id 0x4537, 4096x4096,
+  17 TX channels, `/dev/input/event0`; the boot event came at power on, no software reset needed. 25 s of events while
+  the owner touched: X 0..4095, Y 367..3982 (edges not reached), 80 touches, up to 3 fingers at once, 83 Hz with a
+  finger down, no read error. `reboot -f` back to HyOS990. Log: `docs/data/touch-618-touch1-20261226.txt`.
+- Open: the report rate (83 Hz; the Samsung tree has `sync-reportrate-120`; the i2c-gpio transfers may limit it), the
+  upstream "axis have not been set" warning (only MT axes), the hardware HSI2C (USI) driver, then plan steps 2-4
+  (`/sys/class/sec/tsp` commands for the HyOS990 HALs, sponge low power and gestures, firmware update).
