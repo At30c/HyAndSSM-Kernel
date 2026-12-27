@@ -556,3 +556,39 @@ Shared Exynos 990 kernel for HyOS990 and ShitStockModOrSomething (see README.md)
 - Confirmed on HyOS990 0.4.4 the same day (no 6.18 boot): with the display at 1080x2400 120 Hz, the Samsung 4.19 driver
   reported 61 of 64 frame intervals at 8-9 ms (117 Hz mean; a short swipe, 66 frames). The touch follows the panel
   rate on both kernels, so the 6.18 touch gets 120 Hz with the panel's FHD+ 120 Hz mode (display work).
+
+## 26/12/2026 — Panel in FHD+ 120 Hz, and the touch sync (test fhd1)
+
+- Reason: the owner asked for the panel's FHD+ 120 Hz mode on the 6.18 (the S20+ allows 120 Hz only at FHD+/HD;
+  touch2 showed the touch follows the panel).
+- `drivers/gpu/drm/hyandssm/hyandssm_exynos990_fhd120.h` and `hyandssm_exynos990_drm.c` (`4010b534e`): module
+  parameter `fhd120` (on in the config's command line, `hyandssm_exynos990_drm.fhd120=1`). In `hdpu_hw_init`, after the
+  DSIM function reset and with the DECON stopped, `hdpu_fhd120_switch` does what `dpu_set_mres_config` of the Samsung
+  driver does: the panel display-mode sequence of `osc_96_5m_display_mode_cmdtbl` (panel id `81 11 04` → index 2,
+  `hubble2_a3_s0_default_osc_96_5m_rev03`: keys, DSC on with the DSU mode 2 PPS, CASET/PASET 1080x2400, scaler BA,
+  the gpara (`B0 <offset> <cmd>`) writes of F2/F3/F6/CB, `60 20` for 120 Hz HS, F7 latch), then the DSIM and DECON
+  multi-resolution register deltas. The panel's display scaler (DSU) takes 1080x2400 and scales to 1440x3200.
+- The deltas come from a host harness: the Samsung CAL functions (`dsim_reg_set_mres`, `decon_reg_set_mres` and their
+  helpers) compiled over simulated registers loaded from the 4.19 capture (`docs/data/decon-dsim-419-y2slte-20261218.txt`).
+  Replaying WQHD changes nothing (model checked); FHD gives 5 DECON, 7 per DSC encoder and 5 DSIM registers. The panel
+  PPS matches the DECON DSC fields. The IDMA, DPP, window and DRM mode follow `h->width/height`; the mode clock is
+  w × h × 120 / 1000.
+- Test fhd1 (26/12/2026, owner holding the phone; `test_boot_fhd1.img`, kernel `4010b534e`, Actions run 52013891714,
+  no compiler warning): `panel, DSIM and DECON switched to 1080x2400 at 120 Hz`; DECON FRAME_COUNT and HW_TE_CNT both
+  +243 in 2.01 s (**120.9 frames/s**). Log: `docs/data/display-618-fhd1-20261226.txt`.
+- **Touch sync found**: with the panel at 120 Hz the touch still reported at 60 Hz (16-17 ms). The Samsung touch
+  driver sends `0x97` (fps, LFD max, LFD min; the S6E3HAB has no LFD, so `120 0 0`) on every panel mode change: sent by
+  hand, no change. The Samsung panel init table sends **TSP_HSYNC** `B9 01 C0 81 09 00 00 00 11 03` (level 2 key),
+  which the bootloader does not: sent by hand through the DSIM command FIFO (devmem on DSIM `0x190c0000`: CMD_CONFIG
+  PKT_GO_EN, payload words, header, PKT_GO_EN off), the touch went to **120 Hz** (2,469 of 2,473 intervals 8-9 ms, IRQ
+  121/s), and stayed there with `0x97` set back to 60. The controller free-runs at 60 Hz without the panel's sync.
+- `panel-samsung-s6e3hab` (`149213dca`): `prepare` sends TSP_HSYNC after sleep out, as the Samsung init does (the
+  DRM driver calls prepare before each enable, boot included). Built on Actions; not yet booted.
+- Back to HyOS990 0.4.4 with `reboot -f` (failures 0). What the screen looked like at FHD+ (picture, brightness) still
+  needs the owner's word: brightness still uses the 60 Hz normal speed flash tables (0xf0000); the 120 Hz tables at
+  0xf3000 are not used yet.
+- Tooling: the uutils `od` 0.10.0 of Ubuntu 26.04 breaks its lines at every 8192-byte read, so `od -w24` records go out
+  of line after the first 8 KiB; the histogram script regroups the bytes into 24-byte records in awk instead. The
+  touch1/touch2 numbers above were made with GNU od and are unaffected (rechecked).
+- Next: boot `149213dca` and check 120 Hz touch without manual steps; the 120 Hz brightness tables (flash 0xf3000,
+  `set_bl_param_seq`); a runtime mode switch (60/120, WQHD) instead of the boot parameter.

@@ -1,0 +1,67 @@
+# HyAndSSM 6.18 test fhd1 on the y2slte (SM-G985F), 26/12/2026: the panel in FHD+ 120 Hz, and the touch sync
+# Image test_boot_fhd1.img (2562c969...), kernel 4010b534e (Actions run 52013891714), adbd overlay; owner holding the phone.
+# Touch captures: raw /dev/input/event0 for 30 s (25 s for the last two) while the owner swiped; frames = SYN reports
+# within 2 ms grouped as one (bytes regrouped into 24-byte records: the uutils od of Ubuntu 26.04 breaks its lines
+# at every 8192-byte read, which misaligns od -w24 records).
+
+## dmesg (display)
+[    1.051846] hyandssm-exynos990-decon 19050000.display-controller: [drm] panel, DSIM and DECON switched to 1080x2400 at 120 Hz
+[    1.051999] hyandssm-exynos990-decon 19050000.display-controller: [drm] DECON0 started, global 0x00000133
+[    1.052369] panel-samsung-s6e3hab 19050000.display-controller.0: panel id 81 11 04
+[    1.053596] [drm] Initialized hyandssm-exynos990 1.0.0 for 19050000.display-controller on minor 1
+[    1.084831] panel-samsung-s6e3hab 19050000.display-controller.0: [drm:drm_panel_enable] failed to enable backlight: -19
+[    1.133255] hyandssm-exynos990-decon 19050000.display-controller: [drm] fb0: hyandssm-exynos frame buffer device
+[    1.522800] s6e3hab-flash spi0.0: flash id ef 60 14, dimming checksum 27bf/27bf, magic 1, 356 ms
+
+## DECON counters over 2.01 s (devmem, uptime 17.01 -> 19.02)
+HW_TE_CNT 0x19050078: 0x08270827 -> 0x091A091A (+243 in each half)
+FRAME_COUNT 0x190502A0: 0x00000783 -> 0x00000876 (+243): 120.9 frames/s
+
+## 1. panel at 120 Hz, nothing else sent
+frames 954, X samples 1121, intervals<50ms 937, mean 17.28 ms (58 Hz)
+  12-13 ms: 1
+  13-14 ms: 24
+  14-15 ms: 37
+  15-16 ms: 73
+  16-17 ms: 629
+  17-18 ms: 73
+  18-19 ms: 5
+  19-20 ms: 17
+  20-21 ms: 46
+  21-22 ms: 1
+  30-31 ms: 2
+  31-32 ms: 3
+  32-33 ms: 2
+  33-34 ms: 15
+  34-35 ms: 1
+  36-37 ms: 1
+  37-38 ms: 1
+  47-48 ms: 2
+  49-50 ms: 4
+
+## 2. touch VRR command as the Samsung driver sends it at 120 Hz: i2ctransfer -f -y 1 w4@0x48 0x97 0x78 0x00 0x00
+## (0x97 reads back 0xff 0xff 0xff before and after: write-only)
+frames 1289, X samples 1269, intervals<50ms 1284, mean 16.66 ms (60 Hz)
+  15-16 ms: 22
+  16-17 ms: 1214
+  17-18 ms: 43
+  18-19 ms: 1
+  32-33 ms: 1
+  33-34 ms: 2
+  34-35 ms: 1
+
+## 3. panel TSP_HSYNC from the Samsung init table, through the DSIM command FIFO with devmem (tsp_hsync.sh):
+## F0 5A 5A; B9 01 C0 81 09 00 00 00 11 03; F0 A5 A5 (FIFOs drained, still 121 frames/s after).
+## The first 30 s capture after it was empty (no touch in the window; the IRQ count had not moved).
+frames 2474, X samples 2458, intervals<50ms 2473, mean 8.32 ms (120 Hz)
+   8- 9 ms: 2469
+  16-17 ms: 3
+  24-25 ms: 1
+s6sy761 IRQ count: 2260 at 329 s, 4403 at 351 s while swiping (+243 per 2 s, 121/s)
+
+## 4. touch VRR command back to 60: i2ctransfer -f -y 1 w4@0x48 0x97 0x3c 0x00 0x00
+frames 1878, X samples 1871, intervals<50ms 1877, mean 8.34 ms (120 Hz)
+   8- 9 ms: 1870
+  16-17 ms: 7
+
+Back to HyOS990 0.4.4 with reboot -f: boot completed, failures 0, misc slot _b still 9f.
