@@ -47,11 +47,20 @@
 #include <video/mipi_display.h>
 
 #include "hyandssm_exynos990_decon_cfg.h"
+#include "hyandssm_exynos990_fhd120.h"
 
 #define HDPU_W			1440
 #define HDPU_H			3200
 #define HDPU_SPLASH_BASE	0xf1000000	/* framebuffer S-Boot scans out (simple-framebuffer) */
 #define HDPU_SPLASH_SIZE	0x1194000
+
+/*
+ * fhd120: switch the panel, DECON and DSIM to 1080x2400 at 120 Hz at probe (hyandssm_exynos990_fhd120.h);
+ * off: keep the 1440x3200 60 Hz mode the bootloader chain left.
+ */
+static bool fhd120;
+module_param(fhd120, bool, 0444);
+MODULE_PARM_DESC(fhd120, "Switch the panel to 1080x2400 at 120 Hz at probe");
 
 /* DECON0 (regs-decon.h) */
 #define GLOBAL_CONTROL			0x0000
@@ -127,6 +136,8 @@ struct hdpu {
 	struct mipi_dsi_host dsi_host;
 	struct mutex cmd_lock;	/* one command packet at a time in the DSIM FIFOs */
 	struct drm_panel *panel;
+	unsigned int width, height;	/* current mode */
+	struct drm_display_mode mode;
 };
 
 static inline struct hdpu *to_hdpu(struct drm_device *drm)
@@ -152,13 +163,50 @@ static bool hdpu_cfg_skip(u32 off)
 
 static void hdpu_scanout(struct hdpu *h, dma_addr_t addr, unsigned int pitch)
 {
-	writel(HDPU_H << 16 | pitch / 4, h->idma + IDMA_SRC_SIZE);
+	writel(h->height << 16 | pitch / 4, h->idma + IDMA_SRC_SIZE);
 	writel(lower_32_bits(addr), h->idma + IDMA_IN_BASE_ADDR_Y8);
 	rmw(h->idma + IDMA_ENABLE, IDMA_SFR_UPDATE_FORCE, IDMA_SFR_UPDATE_FORCE);
 	/* decon_reg_update_req_and_unmask: the next TE starts a frame with the new state. */
 	writel(SHADOW_REG_UPDATE_REQ_GLOBAL | SHADOW_REG_UPDATE_REQ_FOR_DECON,
 	       h->decon + SHADOW_REG_UPDATE_REQ);
 	rmw(h->decon + HW_SW_TRIG_CONTROL, HW_TRIG_MASK_DECON, 0);
+}
+
+static ssize_t hdpu_dsi_transfer(struct mipi_dsi_host *host, const struct mipi_dsi_msg *msg);
+
+/*
+ * dpu_set_mres_config of the Samsung driver with the DECON stopped: the panel display-mode sequence, then
+ * the DSIM and DECON multi-resolution registers. The window, IDMA and DPP sizes follow h->width/height.
+ */
+static void hdpu_fhd120_switch(struct hdpu *h)
+{
+	unsigned int i;
+	ssize_t ret;
+
+	for (i = 0; i < ARRAY_SIZE(hdpu_fhd120_seq); i++) {
+		struct mipi_dsi_msg msg = {
+			.type = hdpu_fhd120_seq[i].t,
+			.tx_buf = hdpu_fhd120_seq[i].d,
+			.tx_len = hdpu_fhd120_seq[i].len,
+		};
+
+		/* As the Samsung panel driver: one or two bytes go as DCS short writes. */
+		if (msg.type == MIPI_DSI_DCS_LONG_WRITE && msg.tx_len <= 2)
+			msg.type = msg.tx_len == 1 ? MIPI_DSI_DCS_SHORT_WRITE : MIPI_DSI_DCS_SHORT_WRITE_PARAM;
+		ret = hdpu_dsi_transfer(&h->dsi_host, &msg);
+		if (ret < 0) {
+			drm_err(&h->drm, "FHD+ 120 Hz: panel packet %u (0x%02x) failed: %zd, staying at %ux%u\n",
+				i, hdpu_fhd120_seq[i].d[0], ret, h->width, h->height);
+			return;
+		}
+	}
+	for (i = 0; i < ARRAY_SIZE(hdpu_fhd_dsim); i++)
+		writel(hdpu_fhd_dsim[i].val, h->dsim + hdpu_fhd_dsim[i].off);
+	for (i = 0; i < ARRAY_SIZE(hdpu_fhd_decon); i++)
+		writel(hdpu_fhd_decon[i].val, h->decon + hdpu_fhd_decon[i].off);
+	h->width = HDPU_FHD_W;
+	h->height = HDPU_FHD_H;
+	drm_info(&h->drm, "panel, DSIM and DECON switched to %ux%u at 120 Hz\n", h->width, h->height);
 }
 
 static void hdpu_hw_init(struct hdpu *h)
@@ -192,6 +240,9 @@ static void hdpu_hw_init(struct hdpu *h)
 			udelay(10);
 	}
 
+	if (fhd120)
+		hdpu_fhd120_switch(h);
+
 	/* IDMA channel 0: bus, QoS, recovery and deadlock values of the 4.19 driver, interrupts masked,
 	 * 32-bit ARGB with pixel alpha 0xff. */
 	writel(0x3333, h->idma + 0x110);
@@ -202,20 +253,20 @@ static void hdpu_hw_init(struct hdpu *h)
 	writel(IDMA_ALL_IRQ_CLEAR | IDMA_ALL_IRQ_MASK, h->idma + IDMA_IRQ);
 	rmw(h->idma + IDMA_IN_CON, (0xff << 24) | (0x3f << 8), 0xff << 24);
 	writel(0, h->idma + IDMA_SRC_OFFSET);
-	writel(HDPU_H << 16 | HDPU_W, h->idma + IDMA_IMG_SIZE);
+	writel(h->height << 16 | h->width, h->idma + IDMA_IMG_SIZE);
 	writel(0, h->idma + IDMA_IN_BASE_ADDR_C8);
 
 	/* DPP channel 0: same size, ARGB, per-frame alpha. */
 	writel(DPP_ALL_IRQ_CLEAR | DPP_ALL_IRQ_MASK, h->dpp + DPP_IRQ);
 	rmw(h->dpp + DPP_IN_CON, BIT(3) | 0x7, 0);
-	writel(HDPU_H << 16 | HDPU_W, h->dpp + DPP_IMG_SIZE);
+	writel(h->height << 16 | h->width, h->dpp + DPP_IMG_SIZE);
 	rmw(h->dpp + DPP_ENABLE, DPP_SFR_UPDATE_FORCE, DPP_SFR_UPDATE_FORCE);
 
 	/* Window 0 with the geometry of the working 4.19 frame, on channel 0. */
 	writel(0x00ff0d02, h->decon + WIN_CONTROL_0(WIN));
 	writel(0x06000600, h->decon + WIN_CONTROL_1(WIN));
 	writel(0, h->decon + WIN_START_POSITION(WIN));
-	writel((HDPU_H - 1) << 16 | (HDPU_W - 1), h->decon + WIN_END_POSITION(WIN));
+	writel((h->height - 1) << 16 | (h->width - 1), h->decon + WIN_END_POSITION(WIN));
 	rmw(h->decon + DATA_PATH_CONTROL_1, 0x7 << (4 * WIN), CH << (4 * WIN));
 	rmw(h->decon + DATA_PATH_CONTROL_0, BIT(4 * WIN), BIT(4 * WIN));
 
@@ -440,13 +491,9 @@ static const struct drm_simple_display_pipe_funcs hdpu_pipe_funcs = {
 	.disable_vblank = hdpu_disable_vblank,
 };
 
-static const struct drm_display_mode hdpu_mode = {
-	DRM_SIMPLE_MODE(HDPU_W, HDPU_H, 71, 158),
-};
-
 static int hdpu_conn_get_modes(struct drm_connector *conn)
 {
-	return drm_connector_helper_get_modes_fixed(conn, &hdpu_mode);
+	return drm_connector_helper_get_modes_fixed(conn, &to_hdpu(conn->dev)->mode);
 }
 
 static const struct drm_connector_helper_funcs hdpu_conn_helper_funcs = {
@@ -494,6 +541,11 @@ static int hdpu_probe(struct platform_device *pdev)
 	if (IS_ERR(h))
 		return PTR_ERR(h);
 	drm = &h->drm;
+	h->width = HDPU_W;
+	h->height = HDPU_H;
+	mutex_init(&h->cmd_lock);
+	h->dsi_host.dev = dev;
+	h->dsi_host.ops = &hdpu_dsi_ops;
 
 	h->decon = devm_platform_ioremap_resource_byname(pdev, "decon");
 	h->idma = devm_platform_ioremap_resource_byname(pdev, "idma");
@@ -522,9 +574,9 @@ static int hdpu_probe(struct platform_device *pdev)
 	ret = drmm_mode_config_init(drm);
 	if (ret)
 		return ret;
-	drm->mode_config.min_width = HDPU_W;
+	drm->mode_config.min_width = HDPU_FHD_W;
 	drm->mode_config.max_width = HDPU_W;
-	drm->mode_config.min_height = HDPU_H;
+	drm->mode_config.min_height = HDPU_FHD_H;
 	drm->mode_config.max_height = HDPU_H;
 	drm->mode_config.funcs = &hdpu_mode_config_funcs;
 
@@ -545,9 +597,18 @@ static int hdpu_probe(struct platform_device *pdev)
 
 	hdpu_hw_init(h);
 
-	mutex_init(&h->cmd_lock);
-	h->dsi_host.dev = dev;
-	h->dsi_host.ops = &hdpu_dsi_ops;
+	/* The one mode: what hdpu_hw_init left (1440x3200 at 60 Hz, or 1080x2400 at 120 Hz). */
+	{
+		int refresh = h->width == HDPU_FHD_W ? 120 : 60;
+		struct drm_display_mode mode = {
+			DRM_SIMPLE_MODE(h->width, h->height, 71, 158),
+		};
+
+		mode.clock = h->width * h->height * refresh / 1000;
+		h->mode = mode;
+		drm_mode_set_name(&h->mode);
+	}
+
 	ret = mipi_dsi_host_register(&h->dsi_host);
 	if (ret)
 		return ret;
