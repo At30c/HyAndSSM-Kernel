@@ -3,8 +3,8 @@
  * Samsung S6E3HAB command mode DSI panel (1440x3200 with DSC), as on the Galaxy S20+ (y2s/y2slte,
  * "hubble2" in the Samsung kernel). HyAndSSM stage 1: the panel is powered and initialised by the
  * bootloader chain, and this driver only turns the picture off and on (display off/on, sleep in/out),
- * so DRM can blank the screen, sets its brightness and turns on the touch sync output. Power rails, reset and the full initialisation
- * come later.
+ * so DRM can blank the screen, sets its brightness and turns on the touch sync output. Power rails,
+ * reset and the full initialisation come later.
  *
  * Command bytes and delays from the Samsung MCD panel tables of the Galaxy S20+ 4.19 kernel
  * (drivers/video/fbdev/exynos/panel/s6e3hab/s6e3hab_hubble2_a3_s0_panel.h, Samsung Electronics, GPL-2.0):
