@@ -552,5 +552,7 @@ Shared Exynos 990 kernel for HyOS990 and ShitStockModOrSomething (see README.md)
 - Conclusion: the controller paces its reports on the panel (the "vsync mode" byte only tells it which panel mode to
   expect); with the 6.18 panel at 60 Hz the touch reports at 60 Hz. A 120 Hz touch needs the panel at 120 Hz, which on
   the S20+ is the FHD+ mode (the Samsung HWC lists 120 Hz only at 1080/720 wide; see HyOS990
-  `docs/surfaceflinger-refresh-rates.md`). Still to confirm: the report rate on HyOS990 (4.19) with the display at
-  FHD+ 120 Hz, which needs no 6.18 boot.
+  `docs/surfaceflinger-refresh-rates.md`).
+- Confirmed on HyOS990 0.4.4 the same day (no 6.18 boot): with the display at 1080x2400 120 Hz, the Samsung 4.19 driver
+  reported 61 of 64 frame intervals at 8-9 ms (117 Hz mean; a short swipe, 66 frames). The touch follows the panel
+  rate on both kernels, so the 6.18 touch gets 120 Hz with the panel's FHD+ 120 Hz mode (display work).

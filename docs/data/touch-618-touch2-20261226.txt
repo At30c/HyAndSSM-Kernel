@@ -46,3 +46,10 @@ frames 802, X samples 1015, intervals<50ms 800, mean 16.62 ms (60 Hz)
   20-21 ms: 4
 
 restored: w3@0x48 0x94 0x00 0x00 (read back 0x00 0x00) before reboot -f
+
+## Check on HyOS990 0.4.4 (Samsung 4.19 sec_ts), display at 1080x2400 120 Hz (dumpsys SurfaceFlinger activeMode id 1),
+## /dev/input/event2 (sec_touchscreen) read as root while the owner touched (a short swipe)
+frames 66, X samples 60, intervals<50ms 64, mean 8.55 ms (117 Hz)
+   7- 8 ms: 1
+   8- 9 ms: 61
+  16-17 ms: 2
