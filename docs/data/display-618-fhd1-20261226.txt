@@ -65,3 +65,32 @@ frames 1878, X samples 1871, intervals<50ms 1877, mean 8.34 ms (120 Hz)
   16-17 ms: 7
 
 Back to HyOS990 0.4.4 with reboot -f: boot completed, failures 0, misc slot _b still 9f.
+
+# Test fhd2, same day: kernel 149213dca (Actions run 52015968803, no compiler warning), test_boot_fhd2.img (06af92cb...),
+# the panel driver sends TSP_HSYNC in prepare; nothing sent by hand.
+[    0.933515] hyandssm-exynos990-decon 19050000.display-controller: [drm] panel, DSIM and DECON switched to 1080x2400 at 120 Hz
+[    0.933768] panel-samsung-s6e3hab 19050000.display-controller.0: panel id 81 11 04
+[    0.964007] panel-samsung-s6e3hab 19050000.display-controller.0: [drm:drm_panel_enable] failed to enable backlight: -19
+[    1.286311] s6e3hab-flash spi0.0: flash id ef 60 14, dimming checksum 27bf/27bf, magic 1, 273 ms
+frames/s 121 (DECON FRAME_COUNT over 1 s)
+s6sy761 IRQ count every 2 s: 4 at 16.6 s (no touch), 77, 321, 564, 808, 957 at 26.7 s while swiping (~122/s)
+## touches for 30 s
+frames 1171, X samples 4052, intervals<50ms 1077, mean 9.48 ms (106 Hz)
+   4- 5 ms: 5
+   8- 9 ms: 1011
+   9-10 ms: 3
+  11-12 ms: 6
+  13-14 ms: 2
+  16-17 ms: 7
+  18-19 ms: 4
+  20-21 ms: 2
+  24-25 ms: 3
+  27-28 ms: 4
+  30-31 ms: 1
+  35-36 ms: 8
+  38-39 ms: 1
+  41-42 ms: 3
+  44-45 ms: 15
+  47-48 ms: 2
+(the longer intervals are pauses between strokes)
+Back to HyOS990 0.4.4 with reboot -f: boot completed, failures 0, misc slot _b still 9f.

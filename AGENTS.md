@@ -583,12 +583,14 @@ Shared Exynos 990 kernel for HyOS990 and ShitStockModOrSomething (see README.md)
   PKT_GO_EN, payload words, header, PKT_GO_EN off), the touch went to **120 Hz** (2,469 of 2,473 intervals 8-9 ms, IRQ
   121/s), and stayed there with `0x97` set back to 60. The controller free-runs at 60 Hz without the panel's sync.
 - `panel-samsung-s6e3hab` (`149213dca`): `prepare` sends TSP_HSYNC after sleep out, as the Samsung init does (the
-  DRM driver calls prepare before each enable, boot included). Built on Actions; not yet booted.
+  DRM driver calls prepare before each enable, boot included). Test fhd2 the same day (run 52015968803, nothing sent
+  by hand): 1,011 of 1,077 touch intervals at 8-9 ms, IRQ ~122/s while swiping, panel 121 frames/s, no DSI error;
+  HyOS990 0.4.4 came back (failures 0).
 - Back to HyOS990 0.4.4 with `reboot -f` (failures 0). What the screen looked like at FHD+ (picture, brightness) still
   needs the owner's word: brightness still uses the 60 Hz normal speed flash tables (0xf0000); the 120 Hz tables at
   0xf3000 are not used yet.
 - Tooling: the uutils `od` 0.10.0 of Ubuntu 26.04 breaks its lines at every 8192-byte read, so `od -w24` records go out
   of line after the first 8 KiB; the histogram script regroups the bytes into 24-byte records in awk instead. The
   touch1/touch2 numbers above were made with GNU od and are unaffected (rechecked).
-- Next: boot `149213dca` and check 120 Hz touch without manual steps; the 120 Hz brightness tables (flash 0xf3000,
+- Next: the 120 Hz brightness tables (flash 0xf3000,
   `set_bl_param_seq`); a runtime mode switch (60/120, WQHD) instead of the boot parameter.
